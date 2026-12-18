@@ -1,29 +1,39 @@
-# Racha para Windows x64
+# Compilar y publicar Racha
 
-## Compilar
+El [README](README.md) explica cómo usar la aplicación. Esta página describe el proceso de desarrollo y empaquetado para Windows x64.
 
-Usa el SDK de .NET 10 para Windows x64. Abre PowerShell en esta carpeta y ejecuta el siguiente comando.
+## Preparar el equipo
+
+Usa Git, PowerShell 7.2 o posterior de 64 bits, el [SDK .NET 10.0.405 para Windows x64](https://dotnet.microsoft.com/download/dotnet/10.0) y los componentes de .NET Framework y Windows Installer de Windows. El SDK fijado proporciona Microsoft.NETCore.App y Microsoft.WindowsDesktop.App 10.0.16. El script de publicación comprueba la arquitectura y las versiones.
+
+Desde la raíz del clon ejecuta en PowerShell
 
 ```powershell
-.\Compilar.ps1
+$obs = Join-Path $PWD 'OBS-Racha-32.2.2.zip'
+Invoke-WebRequest 'https://github.com/Rymuxx/Racha/releases/download/componentes-32.2.2/OBS-Racha-32.2.2.zip' -OutFile $obs
+./Publicar.ps1 -Version 2.1.0 -Dotnet (Get-Command dotnet.exe).Source -ObsZip $obs
 ```
 
-El resultado aparece en `dist\Racha\Racha.exe`. El script compila tres ejecutables de archivo único que usan el runtime instalado. Incrusta los dos auxiliares en el ejecutable principal. Si el SDK está en otra ubicación, pasa la ruta completa de dotnet.exe con `-Dotnet`.
+El script valida el SHA-256 de los componentes antes de extraerlos. Compila el contenido confirmado de `HEAD` mediante `git archive`. Puedes usar `-Salida` para indicar una carpeta vacía distinta de `dist/release`. La compilación local no publica nada.
 
-## Partes del programa
+## Desarrollo
 
-- `ui` contiene la aplicación WPF, la barra de recorte, la integración con la bandeja de Windows, la configuración y el atajo global. El modo automático escucha cambios de ventana de Windows con SetWinEventHook fuera del proceso de juego. GameDetector clasifica los ejecutables y las ventanas con reglas locales. En la bandeja no se abre la biblioteca hasta que el usuario la solicita. El motor arranca al detectar un juego o al iniciar una captura manual. Recibe la configuración por entrada estándar. El atajo se registra mientras está activo.
-- `engine` usa las bibliotecas locales de OBS Studio 32.2.2 x64 mediante interoperabilidad nativa. Selecciona la GPU NVIDIA, utiliza Direct3D 11 y pasa las texturas a NVENC. Para pantalla intenta usar DXGI si no se necesita el cursor. La alternativa y el modo ventana usan Windows Graphics Capture. El codificador permite AV1, HEVC o H.264 con CQVBR, una pasada y un fotograma clave por segundo. El escalado y el ajuste a 16:9 se hacen en la GPU. WASAPI aporta el sonido opcional.
-- En modo disco, `DiskReplay.cs` toma los paquetes codificados mediante un callback de salida. Los escribe en un hilo independiente con una cola limitada a 32 MiB y segmentos temporales con DeleteOnClose. Mantiene una repetición de tres segundos en libobs y referencias temporales de los segmentos durante el multiplexado. Los controles de inicio y fin solo cambian metadatos de los nuevos MP4.
-- En modo RAM el búfer de OBS conserva los paquetes codificados. Para compensar la rotación por fotogramas clave se reserva un segundo adicional. Al guardar, `ReplayTiming.cs` desplaza el inicio de la reproducción del nuevo archivo mediante su índice MP4. Si el índice tiene un formato imprevisto, conserva el margen adicional. No se modifican los MP4 anteriores.
-- `media` contiene la vista previa con Media Foundation y el auxiliar de recorte. Consulta `media\NOTAS-MULTIMEDIA.md` para conocer las versiones de las bibliotecas y los límites de las listas de edición.
+- `ui` contiene WPF, la detección de ventanas, el atajo de la sesión, la biblioteca y el cliente de actualizaciones.
+- `engine` contiene el proceso de captura con libobs y los búferes. Recibe los ajustes de la sesión por la entrada estándar.
+- `media` contiene la reproducción con Media Foundation y el auxiliar de FFmpeg. Consulta las [notas de vídeo](media/NOTAS-MULTIMEDIA.md).
+- `instalador` crea el lanzador y el MSI para el usuario actual. El lanzador comprueba el SHA-256 del paquete integrado antes de extraerlo en su primer inicio.
+- `PrepararObs.ps1` permite comprobar y copiar el subconjunto de una instalación de OBS Studio 32.2.2. El paquete de componentes incluye las fuentes, los avisos y los índices de comprobación en `Terceros-OBS`.
 
-El ejecutable principal comprueba los auxiliares al inicio y los extrae en `%LOCALAPPDATA%\Racha\componentes`. El motor obtiene dos ejecutables auxiliares de la instalación local de OBS, `obs-nvenc-test.exe` y `obs-ffmpeg-mux.exe`. No se distribuyen DLL ni ejecutables de OBS o FFmpeg en este paquete.
+Para una compilación de desarrollo con los cambios locales, usa `./Compilar.ps1`. Requiere el entorno de escritorio de .NET y OBS Studio 32.2.2 x64 instalados. `-QA` incluye pruebas de interfaz en `dist/pruebas` que no se distribuyen en las versiones normales. No uses carpetas personales como directorio de pruebas.
 
-## Comprobar la interfaz
+## Versiones
 
-El script con `-QA` genera una variante de pruebas en `dist\pruebas`. Se puede ejecutar con `--prueba-ui` seguido de una ruta de directorio temporal nueva. La prueba comprueba las 40 duraciones, la persistencia de ajustes y la interfaz sin activar la captura por defecto. Se pueden colocar copias de MP4 de prueba en una subcarpeta `Racha` de esa ruta para verificar también miniaturas, reproducción y recorte. La versión normal no acepta ese modo.
+Una etiqueta del tipo `v2.1.0` en el repositorio principal inicia [el flujo de publicación](.github/workflows/release.yml). Usa el SDK fijado por SHA-512 y los componentes fijados por SHA-256. Para que las notas aparezcan en la aplicación, incluye un archivo de texto en Markdown con el nombre de la etiqueta, por ejemplo [docs/v2.1.0.md](docs/v2.1.0.md). En su ausencia GitHub genera las notas.
 
-## Referencias
+Cada versión incluye el EXE portátil, el MSI, el ZIP de código y `SHA256SUMS.txt`. Racha solo ofrece versiones estables posteriores. Comprueba el origen de la descarga, el tamaño, el SHA-256 de GitHub y la versión del ejecutable. El MSI instala el mismo lanzador que distribuye el portable. La actualización desde Racha reemplaza ese lanzador, por lo que la versión de Windows Installer puede seguir indicando la versión instalada originalmente.
 
-La integración utiliza la [API de salidas de OBS](https://docs.obsproject.com/reference-outputs), el [código de OBS Studio 32.2.2](https://github.com/obsproject/obs-studio/tree/32.2.2) y la [guía de ajustes de grabación](https://obsproject.com/kb/advanced-recording-settings-guide). Las bibliotecas de terceros conservan sus licencias originales.
+Los ejecutables de esta versión no tienen firma Authenticode. Usa exclusivamente el repositorio oficial y comprueba la suma del archivo descargado.
+
+```powershell
+Get-FileHash ./Racha-Portable.exe -Algorithm SHA256
+```
