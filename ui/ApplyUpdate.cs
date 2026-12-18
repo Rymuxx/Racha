@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-
 namespace Racha;
 public partial class MainWindow
 {
@@ -14,22 +12,18 @@ public partial class MainWindow
         string backup=target+"."+Guid.NewGuid().ToString("N")+".anterior";
         IsEnabled=false;
         try{
-            await using(var stream=new FileStream(stagedFile,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete,65536,true)){
-                var actual=await SHA256.HashDataAsync(stream,updatesStop.Token);
-                if(!CryptographicOperations.FixedTimeEquals(actual,Convert.FromHexString(hash)))throw new UpdateProblem("El archivo cambió tras la descarga.");
-                if(exiting || state!=Phase.Off)throw new OperationCanceledException();
-                var info=FileVersionInfo.GetVersionInfo(stagedFile);
-                var version=new Version(info.FileMajorPart,info.FileMinorPart,info.FileBuildPart);
-                if(info.ProductName!="Racha" || version!=offered?.Version || version<=Installed)throw new UpdateProblem("La versión del archivo no coincide con la publicada.");
-                Profiles.BeforeVersion(version);
-                File.Replace(stagedFile,target,backup);
-            }
-            try{
+            var info=FileVersionInfo.GetVersionInfo(stagedFile);
+            var version=new Version(info.FileMajorPart,info.FileMinorPart,info.FileBuildPart);
+            if(info.ProductName!="Racha" || version!=offered?.Version || version<=Installed)throw new UpdateProblem("La versión del archivo no coincide con la publicada.");
+            Profiles.BeforeVersion(version);
+            if(exiting || state!=Phase.Off)throw new OperationCanceledException();
+            await ReleaseClient.ReplaceVerifiedAsync(stagedFile,target,backup,hash,updatesStop.Token,()=>{
+                if(exiting || state!=Phase.Off || engine!=null)throw new OperationCanceledException();
                 var pi=new ProcessStartInfo(target){ UseShellExecute=false, WorkingDirectory=Path.GetDirectoryName(target)! };
                 pi.Environment["RACHA_WAIT_EXIT"]=Environment.ProcessId.ToString();
                 if(!IsVisible || WindowState==WindowState.Minimized)pi.ArgumentList.Add("--bandeja");
                 using var process=Process.Start(pi)??throw new IOException("No se pudo iniciar Racha.");
-            }catch{File.Replace(backup,target,null);throw;}
+            });
             ReleaseClient.Discard(backup);
             Close();
         }finally{if(!exiting)IsEnabled=true;}

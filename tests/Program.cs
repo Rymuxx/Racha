@@ -43,6 +43,29 @@ try{
     Check(snapshot["Seconds"].GetInt32()==300 && snapshot["AnotherField"].GetInt32()==42);
     Check(File.Exists(Path.Combine(backup,"biblioteca.json")) && !File.Exists(Path.Combine(backup,"clip.mp4")));
     Check(File.ReadAllBytes(video).SequenceEqual(bytes));
+    var target=Path.Combine(Paths.Root,"Racha.exe");
+    var staged=target+".tmp";
+    var previous=target+".anterior";
+    File.WriteAllText(target,"anterior");
+    File.WriteAllBytes(staged,new byte[bytes.Length]);
+    try{
+        await ReleaseClient.ReplaceVerifiedAsync(staged,target,previous,hash,default,()=>throw new Exception());
+        throw new Exception("Se aceptó una actualización alterada.");
+    }catch(UpdateProblem){}
+    Check(File.ReadAllText(target)=="anterior" && !File.Exists(previous));
+    File.WriteAllBytes(staged,bytes);
+    try{
+        await ReleaseClient.ReplaceVerifiedAsync(staged,target,previous,hash,default,()=>throw new InvalidOperationException());
+        throw new Exception("No se propagó el fallo de arranque.");
+    }catch(InvalidOperationException){}
+    Check(File.ReadAllText(target)=="anterior");
+    File.WriteAllBytes(staged,bytes);
+    bool launched=false;
+    await ReleaseClient.ReplaceVerifiedAsync(staged,target,previous,hash,default,()=>{
+        Check(File.ReadAllBytes(target).SequenceEqual(bytes));
+        launched=true;
+    });
+    Check(launched && File.ReadAllText(previous)=="anterior" && !File.Exists(staged));
 }finally{Directory.Delete(Paths.Root,true);}
 Console.WriteLine("Verificados versiones, origen, integridad, copia de ajustes y conservación del vídeo.");
 

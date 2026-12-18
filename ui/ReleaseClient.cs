@@ -178,6 +178,37 @@ internal static class ReleaseClient
             throw new UpdateProblem("La descarga no coincide con el SHA-256 de GitHub. Se ha descartado.");
     }
 
+    internal static async Task ReplaceVerifiedAsync(string staged, string target, string backup,
+        string hash, CancellationToken stop, Action launch)
+    {
+        var digest = Convert.FromHexString(hash);
+        async Task Verify(FileStream file)
+        {
+            var actual = await SHA256.HashDataAsync(file, stop);
+            if (!CryptographicOperations.FixedTimeEquals(actual, digest))
+                throw new UpdateProblem("El archivo cambió tras la descarga.");
+        }
+        FileStream OpenLocked(string path) => new(path, FileMode.Open, FileAccess.Read,
+            FileShare.Read, 131072, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        // ReplaceFileW necesita abrir el archivo de reemplazo en escritura.
+        // Cerrar el lector antes de sustituir y volver a validar bajo bloqueo hasta el arranque.
+        await using (var download = OpenLocked(staged)) await Verify(download);
+        stop.ThrowIfCancellationRequested();
+        File.Replace(staged, target, backup);
+        try
+        {
+            await using var installed = OpenLocked(target);
+            await Verify(installed);
+            stop.ThrowIfCancellationRequested();
+            launch();
+        }
+        catch
+        {
+            File.Replace(backup, target, null);
+            throw;
+        }
+    }
+
     internal static void Discard(string file)
     {
         try { File.Delete(file); }
