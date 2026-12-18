@@ -55,6 +55,8 @@ En **Micrófono** elige el dispositivo. **Probar micro** muestra el nivel durant
 
 Activa **Guardar también una pista por fuente** para conservar la mezcla completa como primera pista y cada fuente activa por separado. En el reproductor puedes cambiar qué pista escuchas. Esa selección no elimina las demás al exportar.
 
+**Antes de compartir un recorte**, recuerda que seleccionar una pista cambia la escucha. El archivo conserva todas las pistas, incluida la mezcla. Un clip grabado con una sola mezcla no puede separarse después.
+
 **Durante la partida**, pulsa **Audio** en la barra superior para ajustar los volúmenes sin reiniciar el búfer. El icono de cada fuente la silencia o restaura su volumen. La chincheta mantiene el panel por encima de otras ventanas. **Aviso** controla el sonido que oyes al guardar, inicialmente al 0 %.
 
 ## Elegir calidad y consumo
@@ -77,7 +79,11 @@ Los perfiles rápidos eligen el ajuste de menor carga del codificador. Mantienen
 
 ## Búfer y espacio en disco
 
-El búfer **Automático** guarda hasta 2 minutos en RAM. Para duraciones mayores escribe segmentos temporales de vídeo y audio comprimidos en la unidad de los clips. **Memoria RAM** evita la escritura continua. **Disco local** reduce el uso de RAM, pero necesita espacio para el búfer y para el MP4 que vayas a guardar.
+El búfer **Automático** guarda hasta 2 minutos en RAM. Para duraciones mayores escribe segmentos temporales de vídeo y audio comprimidos fuera de la biblioteca. **Memoria RAM** evita la escritura continua. **Disco local** reduce el uso de RAM, pero necesita espacio para el búfer y para el MP4 que vayas a guardar.
+
+**Caché de Windows** permite a Windows conservar los segmentos temporales en memoria disponible. Si hay presión de memoria puede escribir en disco. No garantiza una reducción de las escrituras ni una cantidad fija de RAM. El modo automático conserva su comportamiento anterior.
+
+**Ver clips** abre los archivos en el Explorador. **Cambiar carpeta** abre un selector que solo muestra carpetas y no mueve los vídeos anteriores. La ubicación temporal preferida es `%LOCALAPPDATA%\Racha\temporales`. En otra unidad se intenta usar una carpeta temporal oculta junto a la biblioteca. Si no es posible, puede utilizarse la unidad del sistema.
 
 En **Configuración → Almacenamiento** puedes cambiar la carpeta y elegir un límite. Cambiar de carpeta deja los MP4 anteriores donde estaban. La biblioteca muestra los MP4 de la carpeta elegida, sin recorrer subcarpetas.
 

@@ -8,6 +8,8 @@ Funciona en **Windows 11 de 64 bits**. Tus clips se quedan en la carpeta local q
 
 ![Biblioteca de Racha con los clips recientes y los controles de captura](docs/biblioteca.png)
 
+Si ves la publicación preliminar **Componentes de vídeo para compilación**, puedes ignorarla. Solo la necesita el sistema que empaqueta Racha.
+
 ## Primera jugada
 
 1. Elige el **instalador** si quieres accesos directos en Inicio y el escritorio. Si prefieres la **versión portátil**, guarda el EXE en una carpeta local y ábrelo.
@@ -21,7 +23,7 @@ Si falta un juego, ve a **Configuración → Juegos** y selecciona su ventana o 
 
 | En Configuración | Opciones |
 | --- | --- |
-| Captura | Ventana de juego automática, ventana manual o pantalla completa. Clips de 30 segundos a 20 minutos. Búfer en RAM o en disco. |
+| Captura | Ventana de juego automática, ventana manual o pantalla completa. Clips de 30 segundos a 20 minutos. Búfer en RAM, disco o caché de Windows. |
 | Vídeo y calidad | Perfiles rápidos, resolución, proporción, 24–144 FPS y códec preferido. Codificación con NVIDIA NVENC, AMD AMF, Intel Quick Sync o x264 en CPU. |
 | Captura → Mezclador | Sonido del juego o del sistema, micrófono y hasta tres aplicaciones adicionales. Pistas separadas y control de volumen en directo. |
 | Almacenamiento | Carpeta local, límite opcional y limpieza con la papelera de Windows. |
@@ -36,7 +38,7 @@ La captura, la biblioteca y el recorte funcionan sin conexión. Racha consulta l
 
 ## Rendimiento
 
-Racha escucha los cambios de ventana de Windows para detectar juegos. Cuando arranca en la bandeja aplaza la creación de la interfaz. El reproductor, el mezclador flotante y las miniaturas se cargan bajo demanda. Solo se puede previsualizar una tarjeta a la vez. Durante una partida se desactiva la reproducción al pasar el cursor y se aplaza la generación de miniaturas.
+Racha escucha los cambios de ventana de Windows para detectar juegos. Cuando arranca en la bandeja aplaza la creación de la interfaz. El reproductor, el mezclador flotante y las miniaturas se cargan bajo demanda. Solo se puede previsualizar una tarjeta a la vez. Durante una partida, las previsualizaciones al pasar el cursor se desactivan. Las miniaturas que falten se generan de una en una cuando vuelves a la biblioteca y se cancelan al regresar al juego.
 
 El búfer automático elige el disco para duraciones superiores a dos minutos. Así la memoria no tiene que crecer con los veinte minutos de vídeo. Esto aumenta las escrituras y requiere espacio libre. El coste real del codificador depende del equipo, el formato y la resolución.
 
@@ -52,6 +54,12 @@ El búfer automático elige el disco para duraciones superiores a dos minutos. A
 ## Desarrollo
 
 [Compilación y versiones](LEEME.md) · [Arquitectura y rendimiento](docs/rendimiento.md) · [Notas sobre los recortes](media/NOTAS-MULTIMEDIA.md)
+
+## Descargas y seguridad
+
+Los ejecutables aún no tienen firma Authenticode. Descarga los archivos únicamente desde [las versiones oficiales](https://github.com/Rymuxx/Racha/releases/latest). Compara su SHA-256 con el publicado para el archivo. Windows puede mostrar un aviso de editor desconocido.
+
+Si usaste la versión preliminar 2.1.0, cierra Racha e instala la versión estable manualmente una vez. La 2.1.1 corrige el reemplazo del ejecutable durante la actualización.
 
 ## Licencias
 

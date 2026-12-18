@@ -11,7 +11,7 @@ Desde la raíz del clon ejecuta en PowerShell
 ```powershell
 $obs = Join-Path $PWD 'OBS-Racha-32.2.2.zip'
 Invoke-WebRequest 'https://github.com/Rymuxx/Racha/releases/download/componentes-32.2.2/OBS-Racha-32.2.2.zip' -OutFile $obs
-./Publicar.ps1 -Version 2.1.0 -Dotnet (Get-Command dotnet.exe).Source -ObsZip $obs
+./Publicar.ps1 -Version 2.1.1 -Dotnet (Get-Command dotnet.exe).Source -ObsZip $obs
 ```
 
 El script valida el SHA-256 de los componentes antes de extraerlos. Compila el contenido confirmado de `HEAD` mediante `git archive`. Puedes usar `-Salida` para indicar una carpeta vacía distinta de `dist/release`. La compilación local no publica nada.
