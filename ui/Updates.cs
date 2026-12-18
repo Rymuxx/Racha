@@ -17,7 +17,7 @@ public partial class MainWindow
     string lastUpdateNote = "";
 
     bool CanUpdate => !exiting && !settingsOpen && !openingClip && !actionPending && state == Phase.Off && engine == null &&
-        editorPath == null && trimming == null && Library.Visibility == Visibility.Visible;
+        editorPath == null && trimming == null && (!viewReady || Library.Visibility == Visibility.Visible);
 
     void InitUpdates()
     {
@@ -64,6 +64,7 @@ public partial class MainWindow
 
     void UpdateBadge()
     {
+        if(!viewReady)return;
         UpdateLabel.Text = offered == null ? "v" + Installed : $"Actualizar a v{offered.Version}";
         UpdateLabel.Foreground = FindResource(offered == null ? "Pale" : "Accent") as Brush;
         UpdatesButton.ToolTip = offered == null ? "Versión y actualizaciones" : $"Racha v{offered.Version} disponible";
@@ -87,7 +88,7 @@ public partial class MainWindow
             return;
         }
         checkingRelease = true;
-        UpdatesButton.IsEnabled = false;
+        if(viewReady)UpdatesButton.IsEnabled = false;
         try
         {
             var result = await Task.Run(() => ReleaseClient.LatestAsync(Installed, updatesStop.Token));
@@ -101,7 +102,7 @@ public partial class MainWindow
         finally
         {
             checkingRelease = false;
-            UpdatesButton.IsEnabled = true;
+            if(viewReady)UpdatesButton.IsEnabled = true;
             ScheduleUpdate(TimeSpan.FromHours(6));
         }
     }

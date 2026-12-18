@@ -1,5 +1,5 @@
 <Window x:Class="Racha.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Racha"
- Title="Racha" Style="{StaticResource Frame}" WindowStartupLocation="CenterScreen" Width="1248" Height="820" MinWidth="790" MinHeight="480" Icon="racha.ico" PreviewKeyDown="KeyDownMain" Closing="ClosingApp">
+ Title="Racha" Style="{StaticResource Frame}" WindowStartupLocation="CenterScreen" Width="1248" Height="820" MinWidth="790" MinHeight="480" Icon="racha.ico" PreviewKeyDown="KeyDownMain">
  <WindowChrome.WindowChrome>
   <WindowChrome UseAeroCaptionButtons="False" CaptionHeight="0" GlassFrameThickness="0" ResizeBorderThickness="6" CornerRadius="12"/>
  </WindowChrome.WindowChrome>

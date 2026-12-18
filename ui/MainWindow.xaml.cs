@@ -22,7 +22,7 @@ public partial class MainWindow : Window
     internal static Brush BrushOf(string value) { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(value)); b.Freeze(); return b; }
 
     string actualEncoder="";
-    bool booted;
+    bool booted, viewReady;
     internal void StartInTray()
     {
         new WindowInteropHelper(this).EnsureHandle();
@@ -31,14 +31,24 @@ public partial class MainWindow : Window
         ShowState();
         ListenForGames();
     }
-    public MainWindow()
+    public MainWindow(bool trayOnly=false)
     {
+        SourceInitialized += HandleCreated;
+        Closing += ClosingApp;
+        if(!trayOnly)CreateView();
+        InitUpdates();
+    }
+    // Al arrancar con Windows solo hacen falta el HWND de mensajes, la bandeja y los eventos de juego.
+    void CreateView()
+    {
+        if(viewReady)return;
         InitializeComponent();
         InitGallery();
-        InitUpdates();
+        viewReady=true;
+        UpdateBadge();
+        UpdatesButton.IsEnabled=!checkingRelease;
         Width=Math.Min(Width,SystemParameters.WorkArea.Width-36);
         Height=Math.Min(Height,SystemParameters.WorkArea.Height-36);
-        SourceInitialized += HandleCreated;
         Loaded += async (_,_) => {
             if(booted)return;
             booted=true;
@@ -113,6 +123,13 @@ public partial class MainWindow : Window
     }
     void RestoreApp()
     {
+        if(!viewReady){
+            CreateView();
+            var area=SystemParameters.WorkArea;
+            Left=area.Left+(area.Width-Width)/2;
+            Top=area.Top+(area.Height-Height)/2;
+            ShowState();
+        }
         ShowInTaskbar=true;
         Show();
         if (WindowState==WindowState.Minimized) WindowState=WindowState.Normal;
@@ -128,30 +145,45 @@ public partial class MainWindow : Window
     void Maximize(object sender, RoutedEventArgs e) => WindowState=WindowState==WindowState.Maximized ? WindowState.Normal:WindowState.Maximized;
     void Exit(object sender, RoutedEventArgs e) => Close();
     void Dismiss(object sender,MouseButtonEventArgs e) => HideToast();
-    void HideToast() {timer.Stop(); Toast.Visibility=Visibility.Collapsed;}
+    void HideToast() {timer.Stop(); if(viewReady)Toast.Visibility=Visibility.Collapsed;}
     void Notify(string msg, bool warning=false)
     {
         if (Paths.Probe!=null) File.AppendAllText(Path.Combine(Paths.Root,"notices.txt"),msg+Environment.NewLine);
+        if(tray.Visible && (!IsActive || !IsVisible))
+            tray.ShowBalloonTip(2200,"Racha",msg,warning?Forms.ToolTipIcon.Warning:Forms.ToolTipIcon.None);
+        if(!viewReady || !IsVisible)return;
         ToastLabel.Text=msg;
         ToastLabel.Foreground=BrushOf(warning?"#FFB99E":"#E9E4FF");
         Toast.Visibility=Visibility.Visible;
         timer.Stop();
         timer.Interval=TimeSpan.FromSeconds(warning?9:4);
         timer.Start();
-        if (tray.Visible && (!IsActive || !IsVisible))
-            tray.ShowBalloonTip(2200,"Racha",msg,warning?Forms.ToolTipIcon.Warning:Forms.ToolTipIcon.None);
     }
 
     void ShowState()
     {
-        SyncMixer();
         bool on=state!=Phase.Off;
         bool ready=state is Phase.Ready or Phase.Saving;
         var active=session??prefs;
         bool watch=Auto&&!paused;
-        StateLED.Fill=BrushOf(ready && !closedGame && !suspended?"#54D6B0":on?"#FADA91":watch?"#B89BFF":"#969DA9");
-        StateTitle.Text=state switch
+        string title=state switch
         { Phase.Starting=>"Iniciando captura…",Phase.Ready or Phase.Saving=>closedGame?"Última jugada disponible":suspended?"Juego en pausa":"Capturando",Phase.Stopping=>"Deteniendo…",_=>watch?"Esperando un juego":Auto?"Detección en pausa":"Captura manual" };
+        string action=state switch { Phase.Saving=>"Guardando…", Phase.Starting=>"Preparando…",Phase.Ready=>"Guardar clip",Phase.Stopping=>"Deteniendo…",_=>watch?"Añadir juego":Auto?"Reanudar":"Grabar ahora" };
+        if (tray.Visible)
+        {
+            string brief=ready && !suspended && !closedGame?$"Racha · {active.Label} · {prefs.LengthText()} · {KeyLabel}":"Racha · "+title;
+            tray.Text=brief[..Math.Min(brief.Length,62)];
+            trayAction.Text=action;
+            trayAction.Enabled=state is Phase.Off or Phase.Ready;
+            trayAction.Visible=on||!Auto;
+            trayStop.Visible=ready&&!Auto;
+            trayPause.Visible=Auto;
+            trayPause.Text=paused?"Reanudar detección":"Pausar detección";
+        }
+        if(!viewReady)return;
+        SyncMixer();
+        StateLED.Fill=BrushOf(ready && !closedGame && !suspended?"#54D6B0":on?"#FADA91":watch?"#B89BFF":"#969DA9");
+        StateTitle.Text=title;
         string sound=active.SystemAudio?"Sistema":active.GameAudio?"Juego":active.Mic?"Micrófono":"Sin audio";
         if ((active.GameAudio||active.SystemAudio)&&active.Mic) sound+=" + mic.";
         string media=active.DiskBuffer?"Disco":"RAM";
@@ -165,24 +197,14 @@ public partial class MainWindow : Window
         KeyInfo.ToolTip=KeyLabel;
         LengthInfo.Text=prefs.LengthText();
         ActionGlyph.Text=on?"\uE74E":watch?"\uE710":Auto?"\uE768":"\uE7C8";
-        ActionLabel.Text=state switch { Phase.Saving=>"Guardando…", Phase.Starting=>"Preparando…",Phase.Ready=>"Guardar clip",Phase.Stopping=>"Deteniendo…",_=>watch?"Añadir juego":Auto?"Reanudar":"Grabar ahora" };
+        ActionLabel.Text=action;
         ActionButton.IsEnabled=state is Phase.Off or Phase.Ready;
         StopButton.Visibility=ready||(!on&&watch)?Visibility.Visible:Visibility.Collapsed;
         StopButton.Content=Auto?"\uE769":"\uE71A";
         StopButton.ToolTip=Auto?"Pausar detección y vaciar el búfer":"Detener la captura y vaciar el búfer";
         OptionsButton.IsEnabled=state is Phase.Off or Phase.Ready;
         UpdateEmpty();
-        if (tray.Visible)
-        {
-            string brief=ready && !suspended && !closedGame?$"Racha · {active.Label} · {prefs.LengthText()} · {KeyLabel}":"Racha · "+StateTitle.Text;
-            tray.Text=brief[..Math.Min(brief.Length,62)];
-            trayAction.Text=ActionLabel.Text;
-            trayAction.Enabled=ActionButton.IsEnabled;
-            trayAction.Visible=on||!Auto;
-            trayStop.Visible=ready&&!Auto;
-            trayPause.Visible=Auto;
-            trayPause.Text=paused?"Reanudar detección":"Pausar detección";
-        }
+
         UpdateStats();
     }
 
@@ -235,7 +257,7 @@ public partial class MainWindow : Window
         HideToast();
         if(exiting || state!=Phase.Off || (Auto && automatic==null))return;
         StopPeek();
-        CancelStrip();
+        if(viewReady)CancelStrip();
         if(!imageTask.IsCompleted){loadImages?.Cancel();needReload=true;}
         if(!IsActive)SuspendEditor();
         target=automatic;
@@ -300,7 +322,7 @@ public partial class MainWindow : Window
                         Chime.Play(session.ChimeVolume);
                         if(session.LimitGiB>0)StartCleanup(session,val);
                         page=0;
-                        if (Library.IsVisible && IsActive && WindowState!=WindowState.Minimized) _=RefreshClips();
+                        if (viewReady && Library.IsVisible && IsActive && WindowState!=WindowState.Minimized) _=RefreshClips();
                         else needReload=true;
                         break;
                     case "ERROR":

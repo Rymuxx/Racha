@@ -59,4 +59,3 @@ internal sealed class ViewOptions
     public double Volume {get;set;}=.65;
     public bool Muted {get;set;}
 }
-

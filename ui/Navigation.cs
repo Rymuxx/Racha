@@ -23,7 +23,7 @@ public partial class MainWindow
         peekDelay.Tick+=(_,_)=>{
             peekDelay.Stop();
             if(peekBox is not {IsMouseOver:true,Tag:FileInfo file} box || state!=Phase.Off || !IsActive || editorPath!=null || exiting || actionPending)return;
-            peek=new Preview{IsMuted=true,Volume=0,Cursor=Cursors.Hand};
+            peek=new Preview{PassPointer=true,IsMuted=true,Volume=0,Cursor=Cursors.Hand};
             var current=peek;
             current.Opened+=(_,_)=>{
                 if(current!=peek)return;
@@ -53,7 +53,7 @@ public partial class MainWindow
         peekDelay.Stop();
         var last=peek;
         peek=null;
-        if(last!=null){last.Close();peekBox?.Children.Remove(last);}
+        if(last!=null){peekBox?.Children.Remove(last);last.Dispose();}
         peekBox=null;
     }
     void BeginPeek(Grid box)
@@ -115,7 +115,7 @@ public partial class MainWindow
         }
         PageTitle.Text=home?"Clips recientes":section==1?"Mis clips":"Favoritos";
         PageTitle.FontSize=home?19:26;
-        Breadcrumb.Text="Racha";
+        Breadcrumb.Text=section==0?"Captura":"Biblioteca";
         BackButton.ToolTip=home?"Volver a Inicio":"Volver a "+PageTitle.Text;
     }
     void SearchEdited(object sender,TextChangedEventArgs e)

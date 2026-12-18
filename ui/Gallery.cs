@@ -148,7 +148,8 @@ public partial class MainWindow
         CountLabel.Text=count.ToString("N0");
         var usage=libraryFiles.Sum(e=>e.File.Length);
         SpaceInfo.Text=FileSize(usage)+" en clips"+(freeSpace.HasValue?"\n"+FileSize(freeSpace.Value)+" libres":"");
-        SpaceBar.ScaleX=Math.Clamp(usage/Math.Max(1d,prefs.LimitGiB>0?prefs.LimitGiB*1073741824d:usage+(freeSpace??0L)),0,1);
+        double capacity=prefs.LimitGiB>0?prefs.LimitGiB*1073741824d:freeSpace.HasValue?usage+(double)freeSpace.Value:0;
+        SpaceBar.ScaleX=capacity>0?Math.Clamp(usage/capacity,0,1):0;
         DriveCard.ToolTip=SpaceInfo.Text+"\n"+prefs.Folder+"\nGestionar almacenamiento";
         FilterSpace.Text=(count==1?"1 clip":$"{count} clips")+"   ·   "+sum;
         CountLabel.ToolTip=sum+" en esta vista";

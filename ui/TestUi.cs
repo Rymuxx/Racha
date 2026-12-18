@@ -12,6 +12,13 @@ public partial class MainWindow
         await Task.Delay(8500);
         proc.Refresh();
         File.WriteAllText(Path.Combine(Paths.Root,"bandeja.txt"),$"Idle CPU {(proc.TotalProcessorTime-start).TotalSeconds*100/clock.Elapsed.TotalSeconds/Environment.ProcessorCount:0.000}% UI {proc.WorkingSet64/1048576} MiB visible={IsVisible} capture={engine!=null} tray={tray.Visible} hooks={focusHook!=0&&shownHook!=0}");
+        if(File.Exists(Path.Combine(Paths.Root,"restaurar"))){
+            RestoreApp();
+            Left=-20000;
+            await Task.Delay(420);
+            if(!viewReady || !Library.IsVisible || StateTitle.Text.Length==0)File.WriteAllText(Path.Combine(Paths.Root,"fail.txt"),"No se pudo restaurar.");
+            else Picture(this,"restaurada");
+        }
         Close();
     }
     static void Picture(Window w,string file)
@@ -59,7 +66,9 @@ public partial class MainWindow
                 Close();return;
             }
             if(File.Exists(Path.Combine(Paths.Root,"portada"))){
-                Width=1280;Height=646;await Task.Delay(180);
+                // La imagen de documentación no incluye espacio libre de la unidad del desarrollador.
+                freeSpace=null;DrawGallery();await imageTask;
+                Width=1280;Height=614;await Task.Delay(180);
                 Picture(this,"biblioteca");
                 Go(1);await imageTask;await Task.Delay(210);Picture(this,"mis-clips");
                 Close();return;
@@ -151,6 +160,13 @@ public partial class MainWindow
                 File.WriteAllText(Path.Combine(Paths.Root,"listo.txt"),"Esperando un juego");
                 for(int n=0;n<250&&state!=Phase.Ready;n++)await Task.Delay(100);
                 if(state!=Phase.Ready || engine==null)throw new Exception("Inicio fallido");
+                if(MixerButton.Visibility!=Visibility.Visible)throw new Exception("Falta el mezclador de sesión.");
+                OpenMixer(this,new RoutedEventArgs());
+                if(liveMixer==null)throw new Exception("No se abrió el mezclador.");
+                liveMixer.Left=-20000;
+                await Task.Delay(180);
+                Picture(liveMixer,"mezcla-en-directo");
+                liveMixer.Close();
                 WindowState=WindowState.Minimized;
                 await Task.Delay(350);
                 using var proc=Process.GetCurrentProcess();

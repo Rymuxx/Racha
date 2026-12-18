@@ -60,9 +60,13 @@ public partial class App : Application
         if(Paths.Probe==null && !Dependencies.Check()){Shutdown(1);return;}
         Profiles.BeforeVersion(typeof(App).Assembly.GetName().Version!);
         Paths.Prepare();
-        var appWindow=new MainWindow();
+        bool trayOnly=Paths.Probe==null && e.Args.Contains("--bandeja");
+#if QA
+        trayOnly|=Paths.Probe!=null && File.Exists(Path.Combine(Paths.Root,"inicio-bandeja"));
+#endif
+        var appWindow=new MainWindow(trayOnly);
         MainWindow=appWindow;
-        if(Paths.Probe==null && e.Args.Contains("--bandeja")){ appWindow.StartInTray(); return; }
+        if(Paths.Probe==null && trayOnly){ appWindow.StartInTray(); return; }
         if(Paths.Probe!=null) {
             MainWindow.ShowActivated=false;
             MainWindow.WindowStartupLocation=WindowStartupLocation.Manual;

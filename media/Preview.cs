@@ -9,7 +9,7 @@ namespace Racha;
 
 // WPF pinta las bandas negras. Media Foundation solo recibe la superficie que ocupa
 // la imagen, con origen (0, 0), incluso si cambia de monitor durante la reproducción.
-public sealed class Preview : System.Windows.Controls.Decorator
+public sealed class Preview : System.Windows.Controls.Decorator, IDisposable
 {
     private readonly VideoSurface surface;
     private double pictureRatio = 16.0 / 9;
@@ -29,6 +29,14 @@ public sealed class Preview : System.Windows.Controls.Decorator
     public event Action<string>? Failed;
     public Duration NaturalDuration { get; private set; } = Duration.Automatic;
     public nint Handle => hwnd;
+
+    // La vista rápida deja los clics y el puntero al botón WPF que la contiene.
+    internal bool PassPointer {get;init;}
+    public void Dispose()
+    {
+        Close();
+        surface.Dispose();
+    }
 
     public Preview()
     {
@@ -351,6 +359,9 @@ public sealed class Preview : System.Windows.Controls.Decorator
         {
             switch (msg)
             {
+                case 0x0084 when owner.PassPointer: // WM_NCHITTEST
+                    handled = true;
+                    return -1; // HTTRANSPARENT
                 case 0x0005: // WM_SIZE
                 case 0x0018: // WM_SHOWWINDOW
                     owner.PaintVideo();
