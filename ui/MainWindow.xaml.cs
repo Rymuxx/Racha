@@ -186,7 +186,7 @@ public partial class MainWindow : Window
         StateTitle.Text=title;
         string sound=active.SystemAudio?"Sistema":active.GameAudio?"Juego":active.Mic?"Micrófono":"Sin audio";
         if ((active.GameAudio||active.SystemAudio)&&active.Mic) sound+=" + mic.";
-        string media=active.DiskBuffer?"Disco":"RAM";
+        string media=active.BufferLabel;
         SourceInfo.Text=Auto && !on
             ? $"{(prefs.OnlyListed?"Solo mi lista":"Detección automática")}  ·  {prefs.Fps} FPS  ·  {sound}  ·  {media}"
             : $"{active.Label}  ·  {active.Width} × {active.Height}  ·  {active.Fps} FPS  ·  {sound}";
@@ -204,7 +204,7 @@ public partial class MainWindow : Window
         StopButton.ToolTip=Auto?"Pausar detección y vaciar el búfer":"Detener la captura y vaciar el búfer";
         OptionsButton.IsEnabled=state is Phase.Off or Phase.Ready;
         UpdateEmpty();
-
+        if(state==Phase.Ready && needReload && CanLoadImages && !settingsOpen && !gallerySuspended)_=RefreshClips();
         UpdateStats();
     }
 
@@ -212,7 +212,7 @@ public partial class MainWindow : Window
     {
         bool ready=state is Phase.Ready or Phase.Saving;
         string elapsed=ready ? $"   ·   Búfer {Time(Math.Min(prefs.Seconds, capturedTime.Elapsed.TotalSeconds))}" : "";
-        Hardware.Text=$"{(ready?actualEncoder:prefs.FormatName())}   ·   CQ {prefs.Cq}   ·   {(prefs.DiskBuffer?"Disco":"RAM")}" + (ready? $"   ·   {method}{elapsed}{memoryText}" : "   ·   Solo local");
+        Hardware.Text=$"{(ready?actualEncoder:prefs.FormatName())}   ·   CQ {prefs.Cq}   ·   {prefs.BufferLabel}" + (ready? $"   ·   {method}{elapsed}{memoryText}" : "   ·   Solo local");
         Hardware.ToolTip=Hardware.Text;
     }
 

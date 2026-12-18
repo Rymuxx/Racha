@@ -135,7 +135,7 @@
          <StackPanel Margin="0,0,8,0">
           <TextBlock Style="{StaticResource Label}" Text="Búfer de repetición"/>
           <ComboBox x:Name="BufferBox" SelectionChanged="Changed" AutomationProperties.Name="Búfer de repetición">
-           <ComboBoxItem>Automático</ComboBoxItem><ComboBoxItem>Memoria RAM</ComboBoxItem><ComboBoxItem>Disco local</ComboBoxItem>
+           <ComboBoxItem>Automático</ComboBoxItem><ComboBoxItem>Memoria RAM</ComboBoxItem><ComboBoxItem>Disco local</ComboBoxItem><ComboBoxItem>Caché de Windows</ComboBoxItem>
           </ComboBox>
          </StackPanel>
          <TextBlock x:Name="BufferTip" Grid.Column="1" Style="{StaticResource Tip}" Margin="8,24,0,0"/>
@@ -149,7 +149,10 @@
            <TextBlock x:Name="FolderLabel" Style="{StaticResource Secondary}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
           </DockPanel>
          </Border>
-         <Button Grid.Column="1" Margin="12,0,0,0" Content="Cambiar" Click="ChooseFolder"/>
+         <StackPanel Grid.Column="1" Orientation="Horizontal">
+          <Button Margin="12,0,8,0" Content="Ver clips" ToolTip="Abrir la carpeta en el Explorador de Windows" Click="ViewFolder"/>
+          <Button Content="Cambiar carpeta" Click="ChooseFolder"/>
+         </StackPanel>
         </Grid>
        </StackPanel>
       </Border>
@@ -256,7 +259,8 @@
        <StackPanel>
         <TextBlock FontSize="16" FontWeight="SemiBold" Text="Almacenamiento local"/>
         <DockPanel Margin="0,12">
-         <Button DockPanel.Dock="Right" Content="Cambiar" Click="ChooseFolder" Margin="12,0,0,0"/>
+         <Button DockPanel.Dock="Right" Content="Cambiar carpeta" Click="ChooseFolder" Margin="8,0,0,0"/>
+         <Button DockPanel.Dock="Right" Content="Ver clips" ToolTip="Abrir la carpeta en el Explorador de Windows" Click="ViewFolder" Margin="12,0,0,0"/>
          <TextBlock DockPanel.Dock="Left" Text="&#xE8B7;" Style="{StaticResource Symbol}" Foreground="{StaticResource Lilac}" Margin="0,0,12,0"/>
          <TextBlock Text="{Binding Text,ElementName=FolderLabel}" ToolTip="{Binding Text, ElementName=FolderLabel}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
         </DockPanel>

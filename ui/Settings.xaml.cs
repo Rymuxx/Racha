@@ -176,13 +176,13 @@ internal partial class Settings : Window
         AspectCross.Width=stretch?59:44;
         AspectTitle.Text=Result.Aspect switch{0=>"Formato original",1=>"Encajar en 16:9",_=>"Estirar a 16:9"};
         AspectInfo.Text=Result.Aspect switch{0=>"Un juego en 4:3 se guarda en 4:3. La resolución automática mantiene los píxeles de la fuente.",1=>"El juego conserva su forma y ocupa el máximo espacio posible. En 4:3 verás barras a los lados.",_=>"Un juego en 4:3 llena el vídeo panorámico sin barras. Solo cambia el clip, no la pantalla del juego."};
-        BufferTip.Text=Result.BufferMode switch{0=>"Hasta 2 min en RAM. Para clips más largos se usa el disco local.",1=>"Evita escribir en el disco mientras juegas. Los clips largos ocupan más RAM.",_=>"Usa archivos temporales en el disco para reducir el consumo de RAM."};
+        BufferTip.Text=Result.BufferMode switch{0=>"Hasta 2 min en RAM. Para clips más largos se usa el disco local.",1=>"Evita escribir en el disco mientras juegas. Los clips largos ocupan más RAM.",3=>"Windows puede retener los segmentos en memoria si dispone de caché libre. Puede escribir en disco.",_=>"Usa archivos temporales en el disco para reducir el consumo de RAM."};
         if(s==null){MemoryInfo.Text=VideoSummary.Text="Selecciona una fuente para estimar el tamaño.";return;}
         Result=ModeBox.SelectedIndex==0?Result with{Mode="auto",Target="",Label="",Width=s.Width,Height=s.Height}:Result.WithSource(s);
         var c=Result.Session(s);
         var refText=ModeBox.SelectedIndex==0?"Estimación con la pantalla principal":"Salida";
         string kb=Prefs.Size(c.PeakMiB()*1048576);
-        MemoryInfo.Text=$"{refText}  ·  {c.Width} × {c.Height}  ·  Hasta {kb} en {(c.DiskBuffer?"disco":"RAM")}";
+        MemoryInfo.Text=$"{refText}  ·  {c.Width} × {c.Height}  ·  Hasta {kb} en {(c.PreferCache?"caché o disco":c.DiskBuffer?"disco":"RAM")}";
         VideoSummary.Text=$"{refText}  ·  {c.Width} × {c.Height}  ·  {c.Fps} FPS  ·  {(c.VideoDevice=="cpu"?"H.264":c.FormatName())}  ·  {c.PeakKbps()/1000} Mb/s máx.";
     }
     void Listen(object sender,RoutedEventArgs e) { listening=true; KeyButton.Content="Pulsa una combinación…"; }
@@ -204,9 +204,17 @@ internal partial class Settings : Window
         Validation.Text=restarting?"Guardar reiniciará el búfer actual.":"";
         listening=false;
     }
+    void ViewFolder(object sender, RoutedEventArgs e)
+    {
+        try {
+            var path=Path.GetFullPath(FolderLabel.Text);
+            if(!Directory.Exists(path))throw new DirectoryNotFoundException("No se encuentra la carpeta seleccionada.");
+            Process.Start(new ProcessStartInfo(path){ UseShellExecute=true });
+        } catch(Exception ex){MessageBox.Show(this,ex.Message,"No se pudo abrir la carpeta",MessageBoxButton.OK,MessageBoxImage.Warning);}
+    }
     void ChooseFolder(object sender, RoutedEventArgs e)
     {
-        var picker=new Microsoft.Win32.OpenFolderDialog {Title="Elige una carpeta local",InitialDirectory=Directory.Exists(FolderLabel.Text)?FolderLabel.Text:Environment.GetFolderPath(Environment.SpecialFolder.MyVideos)};
+        var picker=new Microsoft.Win32.OpenFolderDialog {Title="Cambiar carpeta de clips · Solo se muestran carpetas, los vídeos se ocultan",InitialDirectory=Directory.Exists(FolderLabel.Text)?FolderLabel.Text:Environment.GetFolderPath(Environment.SpecialFolder.MyVideos)};
         if (picker.ShowDialog(this)==true) {FolderLabel.Text=picker.FolderName;DiskStats();}
     }
     static readonly string[] Devices=["auto","nvidia","amd","intel","cpu"];

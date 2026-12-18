@@ -30,12 +30,11 @@ internal sealed class DiskReplay : IDisposable
         public List<Marker> Keys { get; } = [];
         public long Start { get; }
         int users = 1;
-        public Segment(string folder, long start)
+        public Segment(string folder, long start, bool preferCache)
         {
             Start = start;
-            string path = Path.Combine(folder, $".racha-{Guid.NewGuid():N}.tmp");
-            Stream = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None,
-                65536, FileOptions.SequentialScan | FileOptions.DeleteOnClose);
+            string path = Path.Combine(folder, $"racha-{Guid.NewGuid():N}.buf");
+            Stream = TemporaryVideo.Open(path,preferCache);
         }
         public void Retain() => Interlocked.Increment(ref users);
         public void Release()
@@ -45,6 +44,7 @@ internal sealed class DiskReplay : IDisposable
     }
 
     readonly Settings cfg;
+    readonly string staging;
     readonly VideoEncoder video;
     readonly nint output, videoEncoder;
     readonly AudioTrack[] audioTracks;
@@ -58,9 +58,10 @@ internal sealed class DiskReplay : IDisposable
     Segment? current;
     public volatile string? Error;
 
-    public DiskReplay(Settings cfg, VideoEncoder video, nint output, nint videoEncoder, AudioTrack[] audioTracks, Action<string> post)
+    public DiskReplay(Settings cfg, string staging, VideoEncoder video, nint output, nint videoEncoder, AudioTrack[] audioTracks, Action<string> post)
     {
         this.cfg = cfg;
+        this.staging = staging;
         this.video = video;
         this.output = output;
         this.videoEncoder = videoEncoder;
@@ -141,7 +142,7 @@ internal sealed class DiskReplay : IDisposable
         if (current == null || (key && info.Pts - current.Start >= cfg.Fps * 5L))
         {
             current?.Stream.Flush();
-            current = new Segment(cfg.Folder, latestVideo);
+            current = new Segment(staging, latestVideo, cfg.PreferCache);
             segments.Add(current);
             // Dejar en disco un fotograma clave previo al inicio seleccionado.
             long first = latestVideo - (long)(cfg.Seconds + 1) * cfg.Fps;
@@ -237,9 +238,8 @@ internal sealed class DiskReplay : IDisposable
 
     string Export(List<Segment> parts, Marker start)
     {
-        string id = Guid.NewGuid().ToString("N");
-        string path = Path.Combine(cfg.Folder, $".racha-{id}.part.mp4");
-        string final = Path.Combine(cfg.Folder, $"Racha {DateTime.Now:yyyy-MM-dd HH-mm-ss} {id[..8]}.mp4");
+        DateTime capturedAt = DateTime.Now;
+        string path = Path.Combine(staging, $"racha-{Guid.NewGuid():N}.mp4");
         using (File.Open(path, FileMode.CreateNew, FileAccess.Write)) { }
         try
         {
@@ -270,11 +270,13 @@ internal sealed class DiskReplay : IDisposable
             {
                 if (!child.HasExited) { child.Kill(); child.WaitForExit(2500); }
             }
-            ReplayTiming.LimitNewClip(path, cfg.Seconds, cfg.Fps);
-            File.Move(path, final);
-            return Path.GetFullPath(final);
         }
-        finally { if (File.Exists(path)) File.Delete(path); }
+        catch
+        {
+            Program.DiscardIncomplete(path);
+            throw;
+        }
+        return Program.PublishClip(cfg, path, capturedAt);
     }
 
     public void Dispose()

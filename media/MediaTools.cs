@@ -1,8 +1,10 @@
 using System;
 using System.Buffers.Binary;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -68,7 +70,12 @@ internal static class MediaTools
         end = Math.Min(end, total);
         string folder = Path.GetDirectoryName(path)!;
         string stem = Path.GetFileNameWithoutExtension(path) + " · Recorte";
-        string temp = TempName(folder);
+        token.ThrowIfCancellationRequested();
+        string staging = Path.TrimEndingDirectorySeparator(Path.GetFullPath(RachaStaging.ForFolder(folder)));
+        if (staging.Equals(folder, StringComparison.OrdinalIgnoreCase))
+            throw new IOException("No hay una carpeta de trabajo separada para el recorte.");
+        string temp = TempName(staging);
+        bool validated = false, keep = false;
         try
         {
             await RunAsync(["trim", path, temp, start.ToString("R", CultureInfo.InvariantCulture),
@@ -78,15 +85,58 @@ internal static class MediaTools
             double actual = Mp4Timing.Read(temp);
             if (Math.Abs(actual - (end - start)) > 0.25)
                 throw new InvalidDataException("La duración del recorte no coincide con la selección.");
+            validated = true;
             for (int n = 1; ; n++)
             {
                 string dest = Path.Combine(folder, stem + (n == 1 ? "" : $" {n}") + ".mp4");
                 token.ThrowIfCancellationRequested();
-                try { File.Move(temp, dest, false); return dest; }
-                catch (IOException) when (File.Exists(dest)) { }
+                if (File.Exists(dest) || Directory.Exists(dest)) continue;
+                // Sin COPY_ALLOWED ni REPLACE_EXISTING. En el mismo volumen el MP4
+                // aparece completo en un solo cambio de nombre, incluso con puntos de montaje.
+                if (MoveFileExW(temp, dest, 0)) return dest;
+                int error = Marshal.GetLastWin32Error();
+                if (error is 80 or 183) continue; // Otro proceso eligió el mismo nombre.
+                if (error != 17) throw new IOException(new Win32Exception(error).Message);
+                if (await CopyNewAsync(temp, dest, token).ConfigureAwait(false)) return dest;
             }
         }
-        finally { RemoveTemp(temp); }
+        catch (Exception ex) when (validated && ex is IOException or UnauthorizedAccessException)
+        {
+            // Si el destino se quedó sin espacio o dejó de estar disponible,
+            // conservar el recorte ya validado con una extensión reproducible.
+            string recovery = Path.Combine(staging, $"Racha - Recorte {Guid.NewGuid():N}.mp4");
+            if (!MoveFileExW(temp, recovery, 0)) recovery = temp;
+            keep = true;
+            throw new IOException($"No se pudo guardar junto al original. {ex.Message} El recorte se conserva en {recovery}", ex);
+        }
+        finally { if (!keep) RemoveTemp(temp); }
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    private static extern bool MoveFileExW(string source, string destination, uint flags);
+
+    // Solo entre volúmenes distintos. Crear exclusivamente el nombre definitivo
+    // y retirar solo el archivo que abrimos nosotros si se interrumpe la copia.
+    private static async Task<bool> CopyNewAsync(string source, string dest, CancellationToken token)
+    {
+        const int buffer = 131072;
+        const FileOptions options = FileOptions.Asynchronous | FileOptions.SequentialScan;
+        using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, buffer, options);
+        FileStream output;
+        try { output = new FileStream(dest, FileMode.CreateNew, FileAccess.Write, FileShare.None, buffer, options); }
+        catch (IOException ex) when ((ex.HResult & 0xFFFF) is 80 or 183) { return false; }
+        try
+        {
+            await using (output.ConfigureAwait(false))
+            {
+                await input.CopyToAsync(output, buffer, token).ConfigureAwait(false);
+                await output.FlushAsync(token).ConfigureAwait(false);
+                if (output.Length != input.Length) throw new IOException("La copia del recorte quedó incompleta.");
+                token.ThrowIfCancellationRequested();
+            }
+            return true;
+        }
+        catch { RemoveTemp(dest); throw; }
     }
 
     private static string TempName(string folder) => Path.Combine(folder, $".racha-{Guid.NewGuid():N}.part");

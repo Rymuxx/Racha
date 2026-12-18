@@ -132,7 +132,9 @@ internal record Prefs
     public string[] Included {get;set;} = [];
     public string[] Excluded {get;set;} = [];
     public int BufferMode {get;set;}
-    public bool DiskBuffer => BufferMode==2 || (BufferMode==0 && Seconds>120);
+    public bool PreferCache => BufferMode==3;
+    [System.Text.Json.Serialization.JsonIgnore] public string BufferLabel=>PreferCache?"Caché":DiskBuffer?"Disco":"RAM";
+    public bool DiskBuffer => BufferMode is 2 or 3 || (BufferMode==0 && Seconds>120);
     public int OutputHeight {get;set;}
     public int Aspect {get;set;}
     public bool Stretch => Aspect==2;
@@ -176,7 +178,7 @@ internal record Prefs
             }
             if (p.Seconds>=30 && p.Seconds<=1200 && p.Seconds%30==0 && Rates.Contains(p.Fps) && Qualities.Contains(p.Cq) &&
                 Heights.Contains(p.OutputHeight) && Bitrates.Contains(p.MaxMbps) && Codecs.Contains(p.Codec) && p.Aspect is >=0 and <=2 &&
-                p.BufferMode is >=0 and <=2 && p.AudioApps!=null && p.Included!=null && p.Excluded!=null && Path.IsPathFullyQualified(p.Folder) &&
+                p.BufferMode is >=0 and <=3 && p.AudioApps!=null && p.Included!=null && p.Excluded!=null && Path.IsPathFullyQualified(p.Folder) &&
                 !new Uri(p.Folder).IsUnc && p.Mode is "auto" or "monitor" or "window")
                 return p.Mode == "monitor" && Source.Match(screens,p.Target) is Source s ? p.WithSource(s) : p;
         } catch { }

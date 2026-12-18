@@ -10,13 +10,25 @@ internal sealed record Settings(string Folder, int Seconds, int Fps, int Cq, int
     bool DiskBuffer = false, bool Stretch = false, int MaxMbps = 0, bool HighQuality = false, string Codec = "h264",
     int GameVolume = 100, int MicVolume = 100, int SystemVolume = 100, string MicrophoneId = "default",
     bool MonoMic = false, int TalkKey = 0, bool Denoise = false, int SuppressionDb = -30,
-    bool SeparateAudio = false, AudioApp[]? AudioApps = null, string VideoDevice = "auto")
+    bool SeparateAudio = false, AudioApp[]? AudioApps = null, string VideoDevice = "auto", bool PreferCache = false)
 {
     internal int Limit => MaxMbps > 0 ? Math.Clamp(MaxMbps, 8, 100) * 1000 :
         Math.Clamp((int)Math.Round(48 * (Width * Height / 3686400.0) * Math.Sqrt(Fps / 60.0)
          * Math.Pow(2, (20 - Cq) / 8.0)) * 1000, 10000, 64000);
 
-    internal void Validate()
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    static extern bool GetDiskFreeSpaceEx(string directory, out ulong available, nint total, nint free);
+
+    static void CheckSpace(string folder, long bytes, string purpose)
+    {
+        string directory = Path.EndsInDirectorySeparator(folder) ? folder : folder + Path.DirectorySeparatorChar;
+        if (!GetDiskFreeSpaceEx(directory, out ulong available, 0, 0))
+            throw new IOException($"No se pudo consultar el espacio disponible para {purpose}.");
+        if (available < (ulong)bytes)
+            throw new IOException($"Se necesitan {bytes / 1073741824.0:F1} GiB libres para {purpose}.");
+    }
+
+    internal string Validate()
     {
         if (Codec is not ("h264" or "av1" or "hevc")) throw new Exception("Códec no válido.");
         if (Seconds is < 3 or > 1200 || Fps is < 15 or > 240 || Cq is < 1 or > 45 ||
@@ -32,12 +44,15 @@ internal sealed record Settings(string Folder, int Seconds, int Fps, int Cq, int
         if (!DiskBuffer && Platform.FreeRam() < bound + 768L * 1024 * 1024)
             throw new Exception($"Libera al menos {bound / 1073741824.0 + 0.75:F1} GiB de RAM o acorta la duración del búfer.");
         Directory.CreateDirectory(Folder);
-        if (DiskBuffer)
-        {
-            long space = checked(2 * bound + 256L * 1024 * 1024);
-            if (new DriveInfo(Path.GetPathRoot(Folder)!).AvailableFreeSpace < space)
-                throw new Exception($"Se necesitan {space / 1073741824.0:F1} GiB libres en disco para el búfer y un clip.");
-        }
+        string staging = Path.GetFullPath(RachaStaging.ForFolder(Folder));
+        // Consultar las carpetas reales cubre volúmenes montados y el caso en
+        // que el área de trabajo y la biblioteca quedan en discos distintos.
+        // En el mismo volumen el movimiento final no necesita otra copia.
+        const long margin = 256L * 1024 * 1024;
+        CheckSpace(staging, (DiskBuffer ? 2 * bound : bound) + margin,
+            DiskBuffer ? "el búfer de disco y la preparación del clip" : "la preparación del clip");
+        CheckSpace(Folder, bound + margin, "guardar un clip en la biblioteca");
+        return staging;
     }
 }
 
@@ -50,16 +65,21 @@ internal sealed partial class Program : IDisposable
     static readonly string Bin = Path.Combine(Root, "bin", "64bit");
     static readonly BlockingCollection<string> Commands = new();
     readonly Settings cfg;
+    readonly string staging;
     readonly SignalCallback onSaved = (_, _) => Commands.Add("!SAVED");
     readonly Capture capture;
     DiskReplay? disk;
     nint encoder, output, signals, graphicsModule;
     bool started;
     long pending;
+    string? ramPath;
+    DateTime ramTime;
+    Task? ramExport;
 
-    Program(Settings settings)
+    Program(Settings settings, string staging)
     {
         cfg = settings;
+        this.staging = staging;
         inputPlan = AudioInput.Plan(settings);
         capture = new Capture(cfg)
         {
@@ -83,9 +103,9 @@ internal sealed partial class Program : IDisposable
             string json = args[0] == "-" ? Console.ReadLine() ?? "" : File.ReadAllText(args[0]);
             var cfg = JsonSerializer.Deserialize<Settings>(json.TrimStart('\uFEFF')) ?? throw new Exception("Configuración no válida.");
             cfg = cfg with { Width = cfg.Width & ~3, Height = cfg.Height & ~1, Hwnd = args.Length==2 ? long.Parse(args[1]) : 0 };
-            cfg.Validate();
+            string staging = cfg.Validate();
             Platform.Setup(Bin, Portable);
-            using var program = new Program(cfg);
+            using var program = new Program(cfg, staging);
             program.Start();
             program.Listen();
             return 0;
@@ -179,12 +199,12 @@ internal sealed partial class Program : IDisposable
         if (encoder == 0) return false;
         obs_encoder_set_video(encoder, obs_get_video());
         output = Create(new {
-            directory = cfg.Folder, extension = "mp4", allow_spaces = true,
+            directory = staging, extension = "mp4", allow_spaces = true,
             max_time_sec = cfg.DiskBuffer ? 2 : cfg.Seconds + 1, max_size_mb = 0
         }, d => obs_output_create("replay_buffer", "Racha", d, 0), "el búfer");
         obs_output_set_video_encoder(output, encoder);
         ConnectAudioTracks();
-        if (cfg.DiskBuffer) disk = new DiskReplay(cfg, choice, output, encoder, audioTracks.ToArray(), Commands.Add);
+        if (cfg.DiskBuffer) disk = new DiskReplay(cfg, staging, choice, output, encoder, audioTracks.ToArray(), Commands.Add);
         else
         {
             signals = obs_output_get_signal_handler(output);
@@ -206,9 +226,11 @@ internal sealed partial class Program : IDisposable
         }
         // El procedimiento save de libobs solo acepta solicitudes con la salida en marcha.
         if (obs_output_pause(output, 0) == 0) { Send("WARN", "No se pudo reanudar la captura."); return; }
-        // El multiplexor de OBS reemplaza nombres repetidos. Usamos un nombre único en cada pulsación.
-        var id = Guid.NewGuid().ToString("N")[..8];
-        var settings = obs_data_create_from_json(JsonSerializer.Serialize(new { format = "Racha %CCYY-%MM-%DD %hh-%mm-%ss " + id }));
+        // OBS sobrescribe el nombre recibido. Nunca se le pasa una ruta de la biblioteca.
+        string format = $"racha-{Guid.NewGuid():N}";
+        ramPath = Path.Combine(staging, format + ".mp4");
+        ramTime = DateTime.Now;
+        var settings = obs_data_create_from_json(JsonSerializer.Serialize(new { format }));
         try { obs_output_update(output, settings); }
         finally { obs_data_release(settings); }
         CallData data = default;
@@ -218,22 +240,66 @@ internal sealed partial class Program : IDisposable
     }
     void Saved()
     {
-        pending = 0;
+        if (ramPath is not string path) return;
         CallData data = default;
         try
         {
-            if (proc_handler_call(obs_output_get_proc_handler(output), "get_last_replay", ref data) != 0 &&
-                calldata_get_string(ref data, "path", out nint name) != 0 &&
-                Marshal.PtrToStringUTF8(name) is string path &&
-                ValidClip(path))
-            {
-                ReplayTiming.LimitNewClip(path, cfg.Seconds, cfg.Fps);
-                Send("SAVED", Path.GetFullPath(path));
-                return;
-            }
+            if (proc_handler_call(obs_output_get_proc_handler(output), "get_last_replay", ref data) == 0 ||
+                calldata_get_string(ref data, "path", out nint name) == 0 ||
+                Marshal.PtrToStringUTF8(name) is not string reported ||
+                !string.Equals(Path.GetFullPath(reported), path, StringComparison.OrdinalIgnoreCase))
+                return; // No aceptar una notificación tardía de otra solicitud.
         }
         finally { if (data.Stack != 0) bfree(data.Stack); }
-        Send("WARN", "No se pudo escribir el clip. Comprueba el espacio y los permisos de la carpeta.");
+        ramPath = null;
+        DateTime capturedAt = ramTime;
+        // Entre dos unidades el movimiento puede implicar copiar varios GiB.
+        // Mantener disponibles los comandos y las notificaciones de la sesión.
+        ramExport = Task.Run(() =>
+        {
+            try
+            {
+                if (!ValidClip(path))
+                {
+                    DiscardIncomplete(path);
+                    throw new IOException("Comprueba el espacio y los permisos de la carpeta.");
+                }
+                Commands.Add("!DONE|" + PublishClip(cfg, path, capturedAt));
+            }
+            catch (Exception ex) { Commands.Add("!FAIL|No se pudo guardar el clip. " + ex.Message); }
+        });
+    }
+
+    internal static void DiscardIncomplete(string path)
+    {
+        try { File.Delete(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { Console.Error.WriteLine("No se pudo retirar el archivo incompleto. " + ex.Message); }
+    }
+
+    internal static string PublishClip(Settings cfg, string path, DateTime capturedAt)
+    {
+        ReplayTiming.LimitNewClip(path, cfg.Seconds, cfg.Fps);
+        try
+        {
+            for (int attempt = 0; ; attempt++)
+            {
+                string id = Guid.NewGuid().ToString("N")[..8];
+                string file = FormattableString.Invariant($"Racha {capturedAt:yyyy-MM-dd HH-mm-ss} {id}.mp4");
+                string final = Path.GetFullPath(Path.Combine(cfg.Folder, file));
+                try
+                {
+                    File.Move(path, final, overwrite: false);
+                    return final;
+                }
+                catch (IOException) when (attempt < 4 && (File.Exists(final) || Directory.Exists(final))) { }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Si el destino se desconecta, conservar el MP4 completo y recuperable.
+            throw new IOException($"No se pudo mover a la biblioteca. Puedes recuperar el clip en {path}", ex);
+        }
     }
 
     // El multiplexor puede terminar sin escribir la cabecera final si se agota
@@ -291,12 +357,14 @@ internal sealed partial class Program : IDisposable
                 else if (key.StartsWith("!DONE|", StringComparison.Ordinal))
                 {
                     pending = 0;
+                    ramExport = null;
                     Send("SAVED", key[6..]);
                     if (closedAt != 0) stop = true;
                 }
                 else if (key.StartsWith("!FAIL|", StringComparison.Ordinal))
                 {
                     pending = 0;
+                    ramExport = null;
                     Send("WARN", key[6..]);
                 }
                 else if (!stop && key == "SAVE") Save();
@@ -309,15 +377,17 @@ internal sealed partial class Program : IDisposable
             }
             long now = Environment.TickCount64;
             if (stop && pending == 0) break;
-            if (cfg.Mode == "window" && (disk != null || pending == 0))
+            if (cfg.Mode == "window" && (disk != null || ramPath == null))
                 obs_output_pause(output, capture.Lost || capture.Closed ? (byte)1 : (byte)0);
             if (now - lastCheck < 1000 && key is not ("!CLOSED" or "!VISIBILITY")) continue;
             lastCheck = now;
             if (obs_output_active(output) == 0) throw new Exception("La codificación se detuvo. " + Marshal.PtrToStringUTF8(obs_output_get_last_error(output)));
             if (capture.Error != null) throw new Exception(capture.Error);
             if (disk?.Error is { } problem) throw new Exception(problem);
-            if (disk == null && pending != 0 && now - pending > 120000)
+            if (ramPath is string expired && pending != 0 && now - pending > 120000)
             {
+                ramPath = null;
+                if (!ValidClip(expired)) DiscardIncomplete(expired);
                 pending = 0;
                 Send("WARN", "No se pudo confirmar el guardado. Comprueba el espacio libre y la carpeta de clips.");
             }
@@ -343,6 +413,7 @@ internal sealed partial class Program : IDisposable
     }
     void ReleaseOutput()
     {
+        ramExport?.GetAwaiter().GetResult();
         if (output != 0)
         {
             disk?.Dispose();
