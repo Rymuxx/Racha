@@ -1,11 +1,11 @@
 <Window x:Class="Racha.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Racha"
- Title="Racha" Style="{StaticResource Frame}" WindowStartupLocation="CenterScreen" Width="1100" Height="750" MinWidth="905" MinHeight="605" Icon="racha.ico" PreviewKeyDown="KeyDownMain" Closing="ClosingApp">
+ Title="Racha" Style="{StaticResource Frame}" WindowStartupLocation="CenterScreen" Width="1150" Height="780" MinWidth="790" MinHeight="480" Icon="racha.ico" PreviewKeyDown="KeyDownMain" Closing="ClosingApp">
  <WindowChrome.WindowChrome>
-  <WindowChrome CaptionHeight="0" GlassFrameThickness="0" ResizeBorderThickness="6" CornerRadius="10"/>
+  <WindowChrome UseAeroCaptionButtons="False" CaptionHeight="0" GlassFrameThickness="0" ResizeBorderThickness="6" CornerRadius="10"/>
  </WindowChrome.WindowChrome>
  <Border BorderThickness="1" BorderBrush="#303239" CornerRadius="9" x:Name="Outside">
  <Grid>
-  <Grid.RowDefinitions><RowDefinition Height="64"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+  <Grid.RowDefinitions><RowDefinition Height="58"/><RowDefinition Height="*"/></Grid.RowDefinitions>
   <Grid Background="Transparent" MouseLeftButtonDown="DragBar" Margin="6,0,6,0">
    <StackPanel Orientation="Horizontal" Margin="24,0">
     <Viewbox Width="30" Height="30">
@@ -17,6 +17,9 @@
     <TextBlock Text="Racha" Margin="10,-1,0,0" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"/>
    </StackPanel>
    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0">
+    <Button x:Name="MixerButton" Click="OpenMixer" Content="Mezclador" Visibility="Collapsed"/><Button Style="{StaticResource Plain}" Click="UpdateClick" x:Name="UpdatesButton" ToolTip="Versión y actualizaciones">
+     <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Symbol}" Text="&#xE895;" Margin="0,0,8,0"/><TextBlock x:Name="UpdateLabel" Text="Actualizaciones"/></StackPanel>
+    </Button>
     <Button Style="{StaticResource Plain}" Click="OpenSettings" x:Name="OptionsButton">
      <StackPanel Orientation="Horizontal">
       <TextBlock Style="{StaticResource Symbol}" Text="&#xE713;" Margin="0,0,8,0"/><TextBlock Text="Ajustes"/>
@@ -29,15 +32,15 @@
    </StackPanel>
   </Grid>
 
-  <Grid x:Name="Library" Grid.Row="1" Margin="32,10,32,0">
-   <Grid.RowDefinitions><RowDefinition Height="104"/><RowDefinition Height="84"/><RowDefinition Height="*"/><RowDefinition Height="54"/></Grid.RowDefinitions>
+  <Grid x:Name="Library" Grid.Row="1" Margin="24,8,24,0">
+   <Grid.RowDefinitions><RowDefinition Height="94"/><RowDefinition Height="78"/><RowDefinition Height="*"/><RowDefinition Height="46"/></Grid.RowDefinitions>
    <Border BorderBrush="#30323A" BorderThickness="1" CornerRadius="14">
     <Border.Background>
      <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
       <GradientStop Color="#1F2228" Offset="0"/><GradientStop Color="#1B1D22" Offset=".9"/>
      </LinearGradientBrush>
     </Border.Background>
-    <Grid Margin="18,0,25,0">
+    <Grid Margin="13,0,18,0">
      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
      <StackPanel Margin="7,0,0,0" VerticalAlignment="Center">
       <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
@@ -71,32 +74,34 @@
     </Grid>
    </Border>
    <Grid Grid.Row="1">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
     <StackPanel Orientation="Horizontal">
      <TextBlock Text="Mis clips" Style="{StaticResource Title}"/>
      <Border VerticalAlignment="Center" CornerRadius="6" Background="#24262C" Padding="8,2,8,3" Margin="12,3,0,0">
       <TextBlock x:Name="CountLabel" FontWeight="SemiBold" FontSize="13" Foreground="{StaticResource Pale}"/>
      </Border>
     </StackPanel>
-    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-     <Button x:Name="PrevBtn" Click="Prev" Style="{StaticResource Plain}" Content="&#xE76B;" FontFamily="Segoe Fluent Icons" ToolTip="Página anterior" Visibility="Collapsed"/>
-     <TextBlock Name="PageNumber" Style="{StaticResource Secondary}" Margin="5,0"/>
-     <Button x:Name="NextBtn" Click="Next" Style="{StaticResource Plain}" Content="&#xE76C;" FontFamily="Segoe Fluent Icons" ToolTip="Página siguiente" Visibility="Collapsed"/>
-     <Button Style="{StaticResource Plain}" Click="RefreshClick" FontFamily="Segoe Fluent Icons" Content="&#xE72C;" FontSize="15" ToolTip="Actualizar (F5)" Margin="7,0,4,0"/>
-     <Button Style="{StaticResource Plain}" Click="FolderClick">
+    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+     <ComboBox x:Name="GameFilter" Width="186" Height="36" Margin="4,0,9,0" SelectionChanged="ArrangeLibrary" ToolTip="Filtrar por juego" AutomationProperties.Name="Filtrar por juego"/>
+     <ComboBox x:Name="ClipOrder" Width="166" Height="36" Margin="0,0,10,0" SelectionChanged="ArrangeLibrary" ToolTip="Ordenar clips" AutomationProperties.Name="Ordenar clips"/>
+    </StackPanel>
+    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+     <Button Style="{StaticResource Plain}" Click="RefreshClick" FontFamily="Segoe Fluent Icons" Content="&#xE72C;" FontSize="15" ToolTip="Actualizar (F5)" Margin="0,0,5,0"/>
+     <Button Style="{StaticResource Plain}" Click="FolderClick" ToolTip="Abrir carpeta">
       <StackPanel Orientation="Horizontal">
-       <TextBlock Style="{StaticResource Symbol}" Text="&#xE8B7;" Margin="0,1,9,0"/><TextBlock Text="Abrir carpeta"/>
+       <TextBlock Style="{StaticResource Symbol}" Text="&#xE8B7;"/><TextBlock x:Name="FolderCaption" Margin="9,0,0,0" Text="Abrir carpeta"/>
       </StackPanel>
      </Button>
     </StackPanel>
    </Grid>
    <ScrollViewer Grid.Row="2" x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <UniformGrid x:Name="Gallery" Columns="3" VerticalAlignment="Top" Margin="0,0,0,12"/>
+    <StackPanel x:Name="Gallery" VerticalAlignment="Top" Margin="0,0,0,12"/>
    </ScrollViewer>
 
    <Grid x:Name="Empty" Grid.Row="2" Margin="0,1,0,10">
     <Border CornerRadius="15" Background="#15171B" BorderThickness="1" BorderBrush="#24272D"/>
     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,18">
-     <Viewbox Width="238" Height="132">
+     <Viewbox x:Name="EmptyArt" Width="216" Height="117">
       <Canvas Width="244" Height="140">
        <Ellipse Canvas.Left="28" Canvas.Top="18" Width="190" Height="119">
         <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#374339" Offset="0"/><GradientStop Color="#0015171B" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
@@ -123,27 +128,38 @@
     </StackPanel>
    </Grid>
    <Grid Grid.Row="3">
-    <StackPanel Orientation="Horizontal" Margin="1,0,0,0">
-     <TextBlock Style="{StaticResource Symbol}" Text="&#xE950;" FontSize="14" Foreground="{StaticResource Muted}" Margin="0,1,8,0"/>
-     <TextBlock x:Name="Hardware" Style="{StaticResource Secondary}" Foreground="{StaticResource Muted}" ToolTip="La memoria privada del motor incluye el búfer de vídeo y el codificador."/>
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <TextBlock x:Name="Hardware" Style="{StaticResource Secondary}" TextTrimming="CharacterEllipsis" Foreground="{StaticResource Muted}" Margin="0,0,16,0"/>
+    <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,12,0">
+     <Button x:Name="PrevBtn" Click="Prev" Style="{StaticResource Plain}" Content="&#xE76B;" FontFamily="Segoe Fluent Icons" ToolTip="Página anterior" Visibility="Collapsed"/>
+     <TextBlock Name="PageNumber" Style="{StaticResource Secondary}" Margin="2,0"/>
+     <Button x:Name="NextBtn" Click="Next" Style="{StaticResource Plain}" Content="&#xE76C;" FontFamily="Segoe Fluent Icons" ToolTip="Página siguiente" Visibility="Collapsed"/>
     </StackPanel>
-    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+    <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
      <TextBlock Style="{StaticResource Symbol}" Text="&#xEDA2;" FontSize="14" Foreground="{StaticResource Muted}" Margin="0,1,8,0"/>
-     <TextBlock x:Name="SpaceInfo" Style="{StaticResource Secondary}" Foreground="{StaticResource Muted}"/>
+     <TextBlock x:Name="SpaceInfo" Style="{StaticResource Secondary}"/>
     </StackPanel>
    </Grid>
   </Grid>
 
-  <Grid x:Name="Editor" Grid.Row="1" Margin="32,2,32,24" Visibility="Collapsed">
-   <Grid.RowDefinitions><RowDefinition Height="50"/><RowDefinition Height="*"/><RowDefinition Height="55"/><RowDefinition Height="53"/><RowDefinition Height="65"/></Grid.RowDefinitions>
+  <Grid x:Name="Editor" Grid.Row="1" Margin="24,0,24,14" Visibility="Collapsed">
+   <Grid.RowDefinitions><RowDefinition Height="54"/><RowDefinition Height="*"/><RowDefinition Height="50"/><RowDefinition Height="48"/><RowDefinition Height="57"/></Grid.RowDefinitions>
    <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
     <Button Style="{StaticResource Plain}" Click="Back" HorizontalAlignment="Left" x:Name="BackButton">
      <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Symbol}" Text="&#xE72B;" Margin="0,0,10,0"/><TextBlock Text="Mis clips"/></StackPanel>
     </Button>
-    <TextBlock x:Name="ClipName" FontSize="16" FontWeight="SemiBold" Margin="140,0" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-    <Button Style="{StaticResource Plain}" Click="Reveal" HorizontalAlignment="Right" FontFamily="Segoe Fluent Icons" Content="&#xE8DA;" ToolTip="Mostrar archivo en el Explorador"/>
+    <TextBlock Grid.Column="1" x:Name="ClipName" FontSize="15" FontWeight="SemiBold" Margin="16,0,12,0" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+     <TextBlock x:Name="ClipBytes" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,12,0" Foreground="{StaticResource Accent}"/>
+     <Button Style="{StaticResource Plain}" Click="TagEditor" ToolTip="Asignar o cambiar juego" FontFamily="Segoe Fluent Icons" Content="&#xE8EC;"/>
+     <Button Style="{StaticResource Plain}" Click="Reveal" FontFamily="Segoe Fluent Icons" Content="&#xE8DA;" ToolTip="Mostrar archivo en el Explorador"/>
+     <Button Style="{StaticResource Plain}" Click="DeleteEditor" Foreground="#FFAAA2" ToolTip="Mover a la papelera (Supr)">
+      <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Symbol}" Text="&#xE74D;"/><TextBlock Margin="7,0,0,0" Text="Eliminar"/></StackPanel>
+     </Button>
+    </StackPanel>
    </Grid>
-   <Border Grid.Row="1" Background="#07080A" CornerRadius="9" Margin="0,6,0,0">
+   <Border Grid.Row="1" Background="#060709" ClipToBounds="True" Margin="0,4">
     <Grid>
      <local:Preview x:Name="Player"/>
      <TextBlock x:Name="Loading" Text="Abriendo clip…" FontSize="15" Foreground="{StaticResource Pale}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -153,6 +169,7 @@
     <StackPanel Orientation="Horizontal">
      <Button x:Name="PlayButton" Content="&#xE768;" Click="TogglePlay" FontFamily="Segoe Fluent Icons" ToolTip="Reproducir o pausar (espacio)" Style="{StaticResource Plain}" FontSize="17" Width="38"/>
      <Button x:Name="MuteButton" Content="&#xE995;" Click="ToggleSound" FontFamily="Segoe Fluent Icons" ToolTip="Silenciar o activar el sonido" Style="{StaticResource Plain}" FontSize="17" Width="42"/>
+     <Slider x:Name="VolumeControl" Width="82" Minimum="0" Maximum="1" Value="0.65" SmallChange=".05" VerticalAlignment="Center" IsMoveToPointEnabled="True" ToolTip="Volumen de reproducción" Margin="3,0,8,0"/>
      <TextBlock x:Name="ClockLabel" FontFamily="Consolas" VerticalAlignment="Center" Margin="10,0,0,0"/>
     </StackPanel>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -162,11 +179,11 @@
     </StackPanel>
    </Grid>
    <local:Timeline x:Name="TimeBar" Grid.Row="3" Margin="1,0"/>
-   <Grid Grid.Row="4" Margin="0,11,0,0">
+   <Grid Grid.Row="4" Margin="0,6,0,0">
     <StackPanel Orientation="Horizontal">
      <TextBlock Text="Desde" Style="{StaticResource Secondary}"/><TextBlock x:Name="StartLabel" FontFamily="Consolas" VerticalAlignment="Center" Margin="10,2,20,0"/>
      <TextBlock Text="Hasta" Style="{StaticResource Secondary}"/><TextBlock x:Name="EndLabel" FontFamily="Consolas" VerticalAlignment="Center" Margin="10,2,20,0"/>
-     <TextBlock x:Name="SelectionInfo" Foreground="{StaticResource Accent}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+     <TextBlock x:Name="SelectionInfo" FontSize="13" Foreground="{StaticResource Accent}" FontWeight="SemiBold" VerticalAlignment="Center"/>
     </StackPanel>
     <Button Style="{StaticResource Primary}" HorizontalAlignment="Right" Click="TrimClick" x:Name="TrimButton">
      <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Symbol}" Text="&#xE8C6;" Margin="0,0,9,0"/><TextBlock x:Name="TrimLabel" Text="Guardar recorte"/></StackPanel>

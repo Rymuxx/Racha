@@ -33,6 +33,10 @@ public partial class App : Application
         else
 #endif
         {
+            if(int.TryParse(Environment.GetEnvironmentVariable("RACHA_WAIT_EXIT"),out int previous) && previous>0 && previous!=Environment.ProcessId){
+                Environment.SetEnvironmentVariable("RACHA_WAIT_EXIT",null);
+                try{using var process=Process.GetProcessById(previous);if(process.ProcessName=="Racha")process.WaitForExit(20000);}catch(ArgumentException){}catch(System.ComponentModel.Win32Exception){}
+            }
             singleton = new Mutex(true, @"Local\Racha.Clips.1", out bool first);
             if (!first)
             {
@@ -53,6 +57,7 @@ public partial class App : Application
             Shutdown(1);
             a.Handled = true;
         };
+        if(Paths.Probe==null && !Dependencies.Check()){Shutdown(1);return;}
         Paths.Prepare();
         var appWindow=new MainWindow();
         MainWindow=appWindow;

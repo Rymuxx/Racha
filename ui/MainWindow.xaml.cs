@@ -21,6 +21,7 @@ public partial class MainWindow : Window
     TaskCompletionSource? done;
     internal static Brush BrushOf(string value) { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(value)); b.Freeze(); return b; }
 
+    string actualEncoder="";
     bool booted;
     internal void StartInTray()
     {
@@ -33,6 +34,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        InitGallery();
+        InitUpdates();
         Width=Math.Min(Width,SystemParameters.WorkArea.Width-36);
         Height=Math.Min(Height,SystemParameters.WorkArea.Height-36);
         SourceInitialized += HandleCreated;
@@ -53,7 +56,7 @@ public partial class MainWindow : Window
             if(needReload && !gallerySuspended) _=RefreshClips();
         };
         StateChanged+=(_,_)=>{
-            Outside.Margin = WindowState==WindowState.Maximized ? new Thickness(7) : new Thickness(0);
+            Outside.CornerRadius=WindowState==WindowState.Maximized?new CornerRadius(0):new CornerRadius(9);
             MaxButton.Content=WindowState==WindowState.Maximized?"\uE923":"\uE922";
             if(WindowState==WindowState.Minimized)
             {
@@ -100,6 +103,7 @@ public partial class MainWindow : Window
     }
     IntPtr OnMessage(IntPtr h,int msg,IntPtr wp,IntPtr lp,ref bool handled)
     {
+        if(msg==0x24 && WindowBounds.Constrain(h,lp))handled=true;
         if(msg==0x312 && (int)wp==725 && shortcut) {handled=true; SaveNow();}
         if(msg==Native.Restore) {handled=true; RestoreApp();}
         return IntPtr.Zero;
@@ -137,7 +141,7 @@ public partial class MainWindow : Window
 
     void ShowState()
     {
-        bool on=state!=Phase.Off;
+        SyncMixer(); bool on=state!=Phase.Off;
         bool ready=state is Phase.Ready or Phase.Saving;
         var active=session??prefs;
         bool watch=Auto&&!paused;
@@ -184,7 +188,8 @@ public partial class MainWindow : Window
     {
         bool ready=state is Phase.Ready or Phase.Saving;
         string elapsed=ready ? $"   ·   Búfer {Time(Math.Min(prefs.Seconds, capturedTime.Elapsed.TotalSeconds))}" : "";
-        Hardware.Text=$"NVENC {prefs.FormatName()}   ·   CQ {prefs.Cq}   ·   {(prefs.DiskBuffer?"Disco":"RAM")}" + (ready? $"   ·   {method}{elapsed}{memoryText}" : "   ·   Solo local");
+        Hardware.Text=$"{(ready?actualEncoder:prefs.FormatName())}   ·   CQ {prefs.Cq}   ·   {(prefs.DiskBuffer?"Disco":"RAM")}" + (ready? $"   ·   {method}{elapsed}{memoryText}" : "   ·   Solo local");
+        Hardware.ToolTip=Hardware.Text;
     }
 
     async void OpenSettings(object sender,RoutedEventArgs e)=>await ShowSettings(0);
@@ -270,6 +275,7 @@ public partial class MainWindow : Window
                 {
                     case "READY":
                         if (state==Phase.Stopping) break;
+                        actualEncoder=val.Split('·').ElementAtOrDefault(1)?.Trim()??prefs.FormatName();
                         capturedTime.Restart();
                         state=Phase.Ready;
                         attempts=0;
@@ -283,7 +289,10 @@ public partial class MainWindow : Window
                     case "SAVED":
                         if (state!=Phase.Stopping) state=Phase.Ready;
                         ShowState();
-                        Notify("Clip guardado. Ya está en tu biblioteca.");
+                        if(await TrackClip(val,session.Mode=="monitor"?"Pantalla":session.Label,true))
+                            Notify("Clip guardado. Ya está en tu biblioteca.");
+                        Chime.Play(session.ChimeVolume);
+                        if(session.LimitGiB>0)StartCleanup(session,val);
                         page=0;
                         if (Library.IsVisible && IsActive && WindowState!=WindowState.Minimized) _=RefreshClips();
                         else needReload=true;
@@ -371,10 +380,12 @@ public partial class MainWindow : Window
         if (exiting) return;
         exiting=true;
         StopWatching();
+        StopUpdates();
         loadImages?.Cancel();
         if (editorPath!=null) CloseVideo();
         if (trimming!=null) try {await trimming;} catch {}
         await imageTask;
+        if(cleanup!=null)try{await cleanup;}catch{}
         await StopAsync();
         timer.Stop();
         tray.Visible=false;

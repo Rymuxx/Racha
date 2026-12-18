@@ -13,6 +13,11 @@ public partial class MainWindow
     }
     void InitPlayer()
     {
+        VolumeControl.ValueChanged+=(_,_)=>{
+            Player.Volume=VolumeControl.Value;
+            Player.IsMuted=Player.Volume==0;
+            MuteButton.Content=Player.IsMuted?"\uE74F":"\uE995";
+        };
         clock.Tick+=(_,_)=>{
             if(!playing)return;
             var pos=Player.Position.TotalSeconds;
@@ -45,15 +50,17 @@ public partial class MainWindow
     }
     async Task Edit(FileInfo f)
     {
-        if(editorPath!=null || exiting) return;
+        if(editorPath!=null || exiting || actionPending || openingClip)return;
+        openingClip=true;
         try
         {
-            double len=await MediaTools.DurationAsync(f.FullName);
+            if(!durations.TryGetValue(CacheName(f),out double len))len=await MediaTools.DurationAsync(f.FullName);
             if(exiting || editorPath!=null) return;
             HideToast();
             editorPath=f.FullName;
-            ClipName.Text=DisplayName(f);
-            ClipName.ToolTip=f.Name;
+            currentFile=f;
+            UpdateClipTitle(f);
+            if(!imageTask.IsCompleted){loadImages?.Cancel();needReload=true;}
             Library.Visibility=Visibility.Collapsed;
             Editor.Visibility=Visibility.Visible;
             OptionsButton.Visibility=Visibility.Hidden;
@@ -66,12 +73,13 @@ public partial class MainWindow
             Player.Open(f.FullName);
         }
         catch(Exception ex){Notify(ex.Message,true);}
+        finally{openingClip=false;}
     }
     void CloseVideo()
     {
         Pause(); scrub.Stop(); Player.Close();
         playable=false;
-        editorPath=null;
+        editorPath=null;currentFile=null;
         Editor.Visibility=Visibility.Collapsed;
         Library.Visibility=Visibility.Visible;
         OptionsButton.Visibility=Visibility.Visible;
@@ -123,15 +131,17 @@ public partial class MainWindow
     void KeyDownMain(object sender,KeyEventArgs e)
     {
         if(editorPath==null){ if(e.Key==Key.F5) RefreshClick(this,e); return; }
-        if(trimming!=null)return;
+        if(trimming!=null || actionPending)return;
         switch(e.Key)
         {
+            case Key.Delete: if(!e.IsRepeat)DeleteEditor(this,e);break;
             case Key.Space: SwitchPlayback();break;
             case Key.I:SetStart(this,e);break;
             case Key.O:SetEnd(this,e);break;
             case Key.Escape:Back(this,e);break;
             case Key.Left:case Key.Right:
                 Pause();
+                scrub.Stop();
                 double step=(Keyboard.Modifiers & ModifierKeys.Shift)!=0?5:.1;
                 TimeBar.SetHead(TimeBar.Head+step*(e.Key==Key.Left?-1:1));
                 if(playable)Player.Position=TimeSpan.FromSeconds(TimeBar.Head);
@@ -148,13 +158,16 @@ public partial class MainWindow
         TrimLabel.Text="Guardando…";
         try
         {
-            trimming=MediaTools.TrimAsync(editorPath,TimeBar.Left,TimeBar.Right,CancellationToken.None);
-            await trimming;
+            var game=ClipLibrary.Game(currentFile!);
+            var job=MediaTools.TrimAsync(editorPath,TimeBar.Left,TimeBar.Right,CancellationToken.None);
+            trimming=job;
+            var saved=await job;
+            bool labeled=await TrackClip(saved,game,false);
             if(exiting)return;
             CloseVideo();
             page=0;
             await RefreshClips();
-            Notify("Recorte guardado. Conservas el clip original.");
+            if(labeled)Notify("Recorte guardado. Conservas el clip original.");
         }
         catch(Exception ex){Notify("No se pudo guardar el recorte. "+ex.Message,true);}
         finally{ Editor.IsEnabled=true; TrimLabel.Text="Guardar recorte"; trimming=null; }

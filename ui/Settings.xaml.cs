@@ -14,6 +14,14 @@ internal partial class Settings : Window
         excluded=new(prefs.Excluded,StringComparer.OrdinalIgnoreCase);
         ListedBox.IsChecked=prefs.OnlyListed;
         Height=Math.Min(Height,SystemParameters.WorkArea.Height-20);
+        Width=Math.Min(Width,SystemParameters.WorkArea.Width-16);
+        GpuBox.ItemsSource=new[]{"Automático · Preferir GPU","NVIDIA · NVENC","AMD · AMF","Intel · Quick Sync","CPU · x264 H.264"};
+        GpuBox.SelectedIndex=Math.Max(0,Array.IndexOf(Devices,prefs.VideoDevice));
+        Quota.ItemsSource=Limits.Select(n=>n==0?"Sin límite":n+" GiB");
+        Quota.SelectedIndex=Math.Max(0,Array.IndexOf(Limits,prefs.LimitGiB));
+        Recycle.IsChecked=prefs.AutoRecycle;
+        LongOnly.IsChecked=prefs.OnlyLong;
+        LimitChange(this,new RoutedEventArgs());
         SourceInitialized+=(_,_)=>Native.Rounded(this);
         DurationBox.ItemsSource=Enumerable.Range(1,40).Select(n=>Prefs.Length(n*30));
         FpsBox.ItemsSource=Prefs.Rates.Select(n=>$"{n} FPS");
@@ -45,8 +53,8 @@ internal partial class Settings : Window
     void PageClick(object sender,RoutedEventArgs e) => SwitchPage(int.Parse((string)((Button)sender).Tag));
     internal void SwitchPage(int page)
     {
-        Button[] tabs=[GeneralTab,VideoTab,GamesTab];
-        StackPanel[] panels=[General,Video,Games];
+        Button[] tabs=[GeneralTab,VideoTab,GamesTab,StorageTab];
+        StackPanel[] panels=[General,Video,Games,Disk];
         for(int i=0;i<tabs.Length;i++)
         {
             tabs[i].Background=i==page?MainWindow.BrushOf("#30343A"):Brushes.Transparent;
@@ -54,6 +62,7 @@ internal partial class Settings : Window
             panels[i].Visibility=i==page?Visibility.Visible:Visibility.Collapsed;
         }
         Body.ScrollToTop();
+        if(page==3)DiskStats();
         if(page==2){ListRunning(this,EventArgs.Empty);DrawRules();}
     }
     void ListRunning(object? sender,EventArgs e)
@@ -112,7 +121,7 @@ internal partial class Settings : Window
         Login.Visibility=idx==0?Visibility.Visible:Visibility.Collapsed;
         Privacy.Text=idx switch{0=>"Al abrir un juego compatible, se captura su ventana. El escritorio queda fuera.",1=>"Abre la ventana sin minimizarla y actualiza la lista si el juego no aparece.",_=>"Se verá toda la pantalla seleccionada, incluidas las notificaciones."};
         int prev=AudioBox.SelectedIndex;
-        AudioBox.ItemsSource=idx!=2?new[]{"Sin sonido","Todo el sistema","Solo el juego"}:new[]{"Sin sonido","Todo el sistema"};
+        AudioBox.ItemsSource=idx!=2?new[]{"Sin audio principal","Todo el sistema","Juego"}:new[]{"Sin audio principal","Todo el sistema"};
         AudioBox.SelectedIndex=prev<0?(Result.GameAudio?(idx!=2?2:0):(Result.SystemAudio?1:0)):(idx==2&&prev==2?0:prev);
         SetSources(Result.Target);
     }
@@ -132,6 +141,8 @@ internal partial class Settings : Window
         Validation.Text=restarting?"Guardar reiniciará el búfer actual.":"";
         var s=ModeBox.SelectedIndex==0 ? Source.Screens()[0] : SourceBox.SelectedItem as Source;
         Result=Result with {
+            VideoDevice=Devices[Math.Max(0,GpuBox.SelectedIndex)],
+            LimitGiB=Limits[Math.Max(0,Quota.SelectedIndex)],AutoRecycle=Quota.SelectedIndex>0&&Recycle.IsChecked==true,OnlyLong=LongOnly.IsChecked==true,
             Schema=2, Seconds=30*(DurationBox.SelectedIndex+1),Fps=Prefs.Rates[FpsBox.SelectedIndex],Cq=Prefs.Qualities[QualityBox.SelectedIndex],
             OutputHeight=Prefs.Heights[HeightBox.SelectedIndex],Aspect=AspectBox.SelectedIndex,Codec=Prefs.Codecs[CodecBox.SelectedIndex],
             MaxMbps=Prefs.Bitrates[RateBox.SelectedIndex],HighQuality=PresetBox.SelectedIndex==1,BufferMode=BufferBox.SelectedIndex
@@ -150,7 +161,7 @@ internal partial class Settings : Window
         var refText=ModeBox.SelectedIndex==0?"Estimación con la pantalla principal":"Salida";
         string kb=Prefs.Size(c.PeakMiB()*1048576);
         MemoryInfo.Text=$"{refText} a {c.Width} × {c.Height}  ·  Búfer en {(c.DiskBuffer?"disco":"RAM")} de hasta {kb} aprox.";
-        VideoSummary.Text=$"{refText} a {c.Width} × {c.Height}  ·  {c.Fps} FPS  ·  NVENC {c.FormatName()}  ·  {c.PeakKbps()/1000} Mb/s máx.";
+        VideoSummary.Text=$"{refText} a {c.Width} × {c.Height}  ·  {c.Fps} FPS  ·  {(c.VideoDevice=="cpu"?"H.264":c.FormatName())}  ·  {c.PeakKbps()/1000} Mb/s máx.";
     }
     void Listen(object sender,RoutedEventArgs e) { listening=true; KeyButton.Content="Pulsa una combinación…"; }
     void StopListen(object sender, KeyboardFocusChangedEventArgs e) { listening=false; KeyButton.Content=Result.HotkeyText(); }
@@ -174,7 +185,59 @@ internal partial class Settings : Window
     void ChooseFolder(object sender, RoutedEventArgs e)
     {
         var picker=new Microsoft.Win32.OpenFolderDialog {Title="Elige una carpeta local",InitialDirectory=Directory.Exists(FolderLabel.Text)?FolderLabel.Text:Environment.GetFolderPath(Environment.SpecialFolder.MyVideos)};
-        if (picker.ShowDialog(this)==true) FolderLabel.Text=picker.FolderName;
+        if (picker.ShowDialog(this)==true) {FolderLabel.Text=picker.FolderName;DiskStats();}
+    }
+    static readonly string[] Devices=["auto","nvidia","amd","intel","cpu"];
+    static readonly int[] Limits=[0,5,10,20,25,50,75,100,150,200,250,500,750,1000,2000];
+    void Mix(object sender,RoutedEventArgs e)
+    {
+        UpdateInfo();
+        var dialog=new AudioOptions(Result with {Mode=ModeBox.SelectedIndex==2?"monitor":ModeBox.SelectedIndex==1?"window":"auto",GameAudio=AudioBox.SelectedIndex==2,SystemAudio=AudioBox.SelectedIndex==1,Mic=MicBox.IsChecked==true}){Owner=this};
+        if(dialog.ShowDialog()!=true)return;
+        Result=dialog.Result;
+        MicBox.IsChecked=Result.Mic;
+        AudioBox.SelectedIndex=Result.SystemAudio?1:Result.GameAudio&&ModeBox.SelectedIndex!=2?2:0;
+        UpdateInfo();
+    }
+    void Quick(object sender,RoutedEventArgs e)
+    {
+        int i=int.Parse((string)((Button)sender).Tag);
+        HeightBox.SelectedIndex=Array.IndexOf(Prefs.Heights,new[]{360,720,1080,1440}[i]);
+        FpsBox.SelectedIndex=Array.IndexOf(Prefs.Rates,i==0?24:60);
+        RateBox.SelectedIndex=Array.IndexOf(Prefs.Bitrates,new[]{8,15,25,0}[i]);
+        QualityBox.SelectedIndex=i==0?4:i==1?3:2;
+        PresetBox.SelectedIndex=0;
+        UpdateInfo();
+    }
+    void LimitChange(object sender,RoutedEventArgs e)
+    {
+        if(Recycle==null||LongOnly==null)return;
+        Recycle.IsEnabled=Quota.SelectedIndex>0;
+        LongOnly.IsEnabled=Recycle.IsEnabled && Recycle.IsChecked==true;
+        if(!Recycle.IsEnabled)Recycle.IsChecked=false;
+    }
+    async void DiskStats()
+    {
+        string path=FolderLabel.Text;
+        try{
+            var data=await Task.Run(()=>{
+                var d=new DriveInfo(Path.GetPathRoot(path)!);
+                long total=d.TotalSize,free=d.AvailableFreeSpace,clips=0,edit=0;
+                foreach(var f in Storage.List(path)){
+                    if(f.Name.Contains(" · Recorte"))edit+=f.Length;
+                    else clips+=f.Length;
+                }
+                return(total,free,clips,edit,other:Math.Max(0,total-free-clips-edit),root:d.Name);
+            });
+            if(path!=FolderLabel.Text)return;
+            GridLength WidthOf(long n)=>new((double)n/Math.Max(1,data.total),GridUnitType.Star);
+            ClipCol.Width=WidthOf(data.clips);EditCol.Width=WidthOf(data.edit);
+            OtherCol.Width=WidthOf(data.other);FreeCol.Width=WidthOf(data.free);
+            FreeLabel.Text=$"{data.root}   ·   {MainWindow.FileSize(data.free)} libres de {MainWindow.FileSize(data.total)}";
+            DiskClip.Text="Clips  "+MainWindow.FileSize(data.clips);
+            DiskEdit.Text="Recortes  "+MainWindow.FileSize(data.edit);
+            DiskOther.Text="Otros  "+MainWindow.FileSize(data.other);
+        }catch(Exception){FreeLabel.Text="No se pudo consultar la unidad.";}
     }
     void Accept(object sender,RoutedEventArgs e)
     {

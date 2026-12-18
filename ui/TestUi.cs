@@ -22,12 +22,47 @@ public partial class MainWindow
         var png=new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(bitmap));
         using var output=File.Create(Path.Combine(Paths.Root,file+".png")); png.Save(output);
     }
+    [DllImport("user32.dll")]static extern bool GetWindowRect(nint h,out Native.Rect r);
+    void CheckPreview(string label)
+    {
+        if(!playable || Player.Handle==0 || !GetWindowRect(Player.Handle,out var native))throw new Exception("No hay reproductor.");
+        var origin=Player.PointToScreen(new Point(0,0));var edge=Player.PointToScreen(new Point(Player.ActualWidth,Player.ActualHeight));
+        var b=TrimButton.PointToScreen(new Point(TrimButton.ActualWidth,TrimButton.ActualHeight));
+        File.AppendAllText(Path.Combine(Paths.Root,"medidas.txt"),$"{label} área {origin} a {edge}, ventana interna {native.left},{native.top} a {native.right},{native.bottom}, recorte {b}\\n".Replace("\\n",Environment.NewLine));
+        if(Math.Abs(native.left+native.right-edge.X-origin.X)>4 || Math.Abs(native.top+native.bottom-edge.Y-origin.Y)>4) throw new Exception("Vídeo descentrado.");
+        if(WindowState==WindowState.Maximized){
+            var bounds=Forms.Screen.FromHandle(hwnd).WorkingArea;
+            if(b.Y>bounds.Bottom || b.X>bounds.Right)throw new Exception("El recorte está fuera del área de trabajo.");
+        }
+    }
     async Task TestUi()
     {
         try {
             await Task.Delay(350);
             await imageTask;
             Picture(this,"biblioteca");
+            bool extended=File.Exists(Path.Combine(Paths.Root,"ampliada"));
+            if(extended){
+                var audio=new AudioOptions(prefs){Owner=this,ShowActivated=false};
+                audio.Show();await Task.Delay(150);Picture(audio,"audio");audio.Close();
+                var updates=CreateUpdatesWindow();
+                updates.ShowActivated=false;updates.Show();await Task.Delay(130);Picture(updates,"actualizar");updates.Close();
+                if(libraryFiles.Count<2)throw new Exception("Faltan clips de prueba.");
+                var victim=Path.Combine(Paths.DefaultFolder,"papelera-test-"+Guid.NewGuid().ToString("N")+".mp4");
+                File.WriteAllBytes(victim,new byte[2048]);
+                var info=new FileInfo(victim);
+                await Trash.One(info,Paths.DefaultFolder);
+                if(File.Exists(victim))throw new Exception("Error de papelera.");
+                ClipOrder.SelectedIndex=3;
+                if(pageFiles[0].Length!=libraryFiles.Max(f=>f.File.Length))throw new Exception("Error de orden.");
+                ClipOrder.SelectedIndex=5;
+                await imageTask;Picture(this,"fecha");
+                GameFilter.SelectedIndex=1;
+                if(pageFiles.Select(ClipLibrary.Game).Distinct().Count()!=1)throw new Exception("Filtro incorrecto.");
+                GameFilter.SelectedIndex=0;
+                ClipOrder.SelectedIndex=0;
+                await imageTask;
+            }
             var set=new Settings(prefs with {Seconds=1200}){Owner=this,ShowActivated=false};
             set.Show();
             await Task.Delay(350);
@@ -40,6 +75,8 @@ public partial class MainWindow
             set.PresetBox.SelectedIndex=1;
             await Task.Delay(150);
             Picture(set,"video");
+            set.SwitchPage(3);
+            await Task.Delay(180);Picture(set,"espacio");
             set.SwitchPage(2);
             await Task.Delay(150);
             set.WindowBox.SelectedIndex=-1;
@@ -115,10 +152,20 @@ public partial class MainWindow
                 TimeBar.SetRight(.85*TimeBar.Total);
                 SetLabels();
                 Picture(this,"editor");
+                if(extended){
+                    CheckPreview("Normal");
+                    Width=790;Height=495;await Task.Delay(220);CheckPreview("Compacto");Picture(this,"compacto");
+                    Width=1380;Height=800;await Task.Delay(220);CheckPreview("Horizontal");
+                    if(File.Exists(Path.Combine(Paths.Root,"maximizar"))){
+                        WindowState=WindowState.Maximized;await Task.Delay(340);CheckPreview("Máximo");Picture(this,"maximo");
+                        WindowState=WindowState.Normal;Left=-20000;await Task.Delay(150);
+                    }
+                }
                 TrimClick(this,new RoutedEventArgs());
                 while(trimming!=null)await Task.Delay(100);
                 await imageTask;
                 Picture(this,"recorte");
+                if(extended && !libraryFiles.Any(e=>e.File.Name.Contains("Recorte")))throw new Exception("No se guardó recorte.");
             }
             File.WriteAllText(Path.Combine(Paths.Root,"ok.txt"),"ok");
         } catch(Exception ex){File.WriteAllText(Path.Combine(Paths.Root,"fail.txt"),ex.ToString());}

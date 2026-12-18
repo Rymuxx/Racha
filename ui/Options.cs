@@ -10,10 +10,23 @@ internal static class Paths
     internal static string Preferences => Path.Combine(Root, "ajustes.json");
     internal static string DefaultFolder => Path.Combine(Probe ?? Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Racha");
     internal static string Cache => Path.Combine(Root,"miniaturas");
-    internal static string Components => Path.Combine(Root,"componentes");
+    internal static string Components {
+        get {
+#if PORTABLE
+            return Path.Combine(AppContext.BaseDirectory,"componentes");
+#else
+            return Path.Combine(Root,"componentes");
+#endif
+        }
+    }
+    internal static string Origin => Environment.GetEnvironmentVariable("RACHA_ORIGIN")??Environment.ProcessPath!;
     internal static string Engine => Path.Combine(Components,"Racha.Capture.exe");
     internal static void Prepare()
     {
+#if PORTABLE
+        if(!File.Exists(Engine)||!File.Exists(Path.Combine(Components,"Racha.Media.exe")))
+            throw new IOException("Faltan componentes de Racha. Vuelve a abrir la versión portátil.");
+#else
         Directory.CreateDirectory(Components);
         foreach (var name in new[]{"Racha.Capture.exe","Racha.Media.exe"})
         {
@@ -26,9 +39,11 @@ internal static class Paths
             try { File.WriteAllBytes(temp,binary);File.Move(temp,path,true); }
             finally { if(File.Exists(temp)) File.Delete(temp); }
         }
+#endif
     }
 }
 
+internal record AudioApp(string Target,string Label,int Volume,bool Enabled);
 internal record Source(string Mode, string Target, string Label, int Width, int Height)
 {
     public IntPtr Handle {get;init;}
@@ -93,6 +108,21 @@ internal record Prefs
     public bool SystemAudio {get;set;}
     public bool GameAudio {get;set;} = true;
     public bool Mic {get;set;}
+    public int GameVolume {get;set;}=100;
+    public int MicVolume {get;set;}=100;
+    public int SystemVolume {get;set;}=100;
+    public int ChimeVolume {get;set;}
+    public string MicrophoneId {get;set;}="default";
+    public bool MonoMic {get;set;}
+    public int TalkKey {get;set;}
+    public bool Denoise {get;set;}
+    public int SuppressionDb {get;set;}=-30;
+    public bool SeparateAudio {get;set;}
+    public AudioApp[] AudioApps {get;set;}=[];
+    public int LimitGiB {get;set;}
+    public bool AutoRecycle {get;set;}
+    public bool OnlyLong {get;set;}=true;
+    public string VideoDevice {get;set;}="auto";
     public bool Cursor {get;set;}
     public string Mode {get;set;} = "auto";
     public int Schema {get;set;}
@@ -104,12 +134,12 @@ internal record Prefs
     public int OutputHeight {get;set;}
     public int Aspect {get;set;}
     public bool Stretch => Aspect==2;
-    public string Codec {get;set;}="av1";
+    public string Codec {get;set;}="h264";
     public bool HighQuality {get;set;}
     public int MaxMbps {get;set;}
     public string FormatName() => Codec switch { "av1"=>"AV1", "hevc"=>"HEVC", _=>"H.264" };
     public static readonly int[] Rates=[24,30,48,60,90,120,144], Qualities=[14,16,18,20,23],
-        Heights=[0,720,900,1080,1440,2160], Bitrates=[0,8,10,12,15,20,25,30,35,40,45,50,60,70,80,90,100];
+        Heights=[0,720,900,1080,1440,2160,360,480], Bitrates=[0,8,10,12,15,20,25,30,35,40,45,50,60,70,80,90,100];
     public static readonly string[] Codecs=["h264","hevc","av1"];
 
     public Prefs Session(Source s)
@@ -130,7 +160,7 @@ internal record Prefs
     public string LengthText() => Length(Seconds);
     public static string Length(int seconds) => (seconds>=60 ? $"{seconds/60} min" : "") + (seconds%60==0 ? "" : (seconds>=60?" ":"")+$"{seconds%60} s");
     public int PeakKbps() => MaxMbps>0 ? MaxMbps*1000 : Math.Clamp((int)Math.Round(48000 * (Width*Height/3686400.0) * Math.Sqrt(Fps/60.0) * Math.Pow(2,(20-Cq)/8.0) / 1000)*1000,10000,64000);
-    public double PeakMiB() => (PeakKbps()+192.0)*1000*Seconds/8/1048576;
+    public double PeakMiB() => (PeakKbps()+192.0*(SeparateAudio?1+(GameAudio||SystemAudio?1:0)+(Mic?1:0)+(SystemAudio?0:Math.Min(3,AudioApps.Count(a=>a.Enabled))):1))*1000*Seconds/8/1048576;
     public Prefs WithSource(Source s) => this with {Target = s.Target, Mode=s.Mode, Label=s.ShortLabel, Width=s.Width, Height=s.Height};
     public static Prefs Load()
     {
@@ -144,7 +174,7 @@ internal record Prefs
             }
             if (p.Seconds>=30 && p.Seconds<=1200 && p.Seconds%30==0 && Rates.Contains(p.Fps) && Qualities.Contains(p.Cq) &&
                 Heights.Contains(p.OutputHeight) && Bitrates.Contains(p.MaxMbps) && Codecs.Contains(p.Codec) && p.Aspect is >=0 and <=2 &&
-                p.BufferMode is >=0 and <=2 && p.Included!=null && p.Excluded!=null && Path.IsPathFullyQualified(p.Folder) &&
+                p.BufferMode is >=0 and <=2 && p.AudioApps!=null && p.Included!=null && p.Excluded!=null && Path.IsPathFullyQualified(p.Folder) &&
                 !new Uri(p.Folder).IsUnc && p.Mode is "auto" or "monitor" or "window")
                 return p.Mode == "monitor" && Source.Match(screens,p.Target) is Source s ? p.WithSource(s) : p;
         } catch { }

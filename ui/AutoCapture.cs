@@ -131,7 +131,7 @@ internal static class StartAtLogin
             return key?.GetValue(KeyName) is string s && s.Equals(Command,StringComparison.OrdinalIgnoreCase);
         }
     }
-    static string Command=>$"\"{Environment.ProcessPath}\" --bandeja";
+    static string Command=>$"\"{Paths.Origin}\" --bandeja";
     public static void Set(bool desired)
     {
         if(Paths.Probe!=null || Enabled==desired)return;
