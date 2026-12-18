@@ -81,7 +81,16 @@ public partial class MainWindow
                 var updates=CreateUpdatesWindow();
                 updates.ShowActivated=false;updates.Show();await Task.Delay(130);Picture(updates,"actualizar");updates.Close();
                 if(libraryFiles.Count<2)throw new Exception("Faltan clips de prueba.");
-                Go(1);
+                // La biblioteca activa debe resolver también una miniatura dañada
+                // si el juego sigue abierto. Solo se modifica la caché aislada de QA.
+                var jpg=Path.Combine(Paths.Cache,CacheName(libraryFiles[0].File));
+                photos.Clear();
+                File.WriteAllBytes(jpg,[0,1,2]);
+                state=Phase.Ready;
+                try{
+                    Go(1);await imageTask;
+                    if(new FileInfo(jpg).Length<100)throw new IOException("No se recuperó la miniatura.");
+                }finally{state=Phase.Off;}
                 ChangeFavorite(libraryFiles[0].File);
                 Go(2);
                 if(pageFiles.Count!=1 || !Marks.Get(pageFiles[0]).Favorite)throw new Exception("Error en favoritos.");
@@ -199,7 +208,7 @@ public partial class MainWindow
             {
                 await Edit(pageFiles[0]);
                 Player.IsMuted=true;
-                await Task.Delay(1100);
+                for(int i=0;i<60&&!playable;i++)await Task.Delay(100);
                 if(playable)SwitchPlayback();
                 await Task.Delay(650);Pause();
                 File.WriteAllText(Path.Combine(Paths.Root,"play.txt"),"Abierto "+playable+" · posición "+Player.Position.TotalSeconds);
@@ -217,7 +226,7 @@ public partial class MainWindow
                     SuspendEditor();
                     if(playing||playable||!sleeping||stripStop!=null)throw new Exception("Reproductor activo en segundo plano.");
                     ResumeEditor();
-                    await Task.Delay(750);
+                    for(int i=0;i<60&&!playable;i++)await Task.Delay(100);
                     Width=790;Height=495;await Task.Delay(220);CheckPreview("Compacto");Picture(this,"compacto");
                     Width=1380;Height=800;await Task.Delay(220);CheckPreview("Horizontal");
                     if(File.Exists(Path.Combine(Paths.Root,"maximizar"))){

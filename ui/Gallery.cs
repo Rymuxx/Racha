@@ -257,6 +257,17 @@ public partial class MainWindow
         grid.Children.Add(tile);
         return new Card(file,image,stamp,CacheName(file));
     }
+    bool CanLoadImages=>!exiting && Library.IsVisible && WindowState!=WindowState.Minimized &&
+        (Paths.Probe!=null || IsActive) && state is Phase.Off or Phase.Ready;
+
+    static BitmapImage ReadImage(string jpg)
+    {
+        var b=new BitmapImage();
+        using var stream=File.OpenRead(jpg);
+        b.BeginInit();b.CacheOption=BitmapCacheOption.OnLoad;
+        b.StreamSource=stream;b.EndInit();b.Freeze();
+        return b;
+    }
     async Task FillGallery(List<Card> cards,CancellationToken token)
     {
         foreach(var c in cards){
@@ -271,26 +282,32 @@ public partial class MainWindow
                 c.Duration.Text=Time(Math.Ceiling(sec-0.09));
                 if(!photos.TryGetValue(c.Key,out var cached) || !cached.TryGetTarget(out var bmp)){
                     var jpg=Path.Combine(Paths.Cache,c.Key);
-                    if(!File.Exists(jpg)){
-                        if(Paths.Probe==null && (state!=Phase.Off || !IsActive || !Library.IsVisible)){
-                            needReload=true;continue;
+                    bmp=null;
+                    if(File.Exists(jpg)){
+                        try{bmp=await Task.Run(()=>ReadImage(jpg),token);}
+                        catch(Exception ex) when(ex is IOException or NotSupportedException or FormatException or ArgumentException){ }
+                    }
+                    if(bmp==null){
+                        // La grabación puede continuar mientras la biblioteca tiene el foco.
+                        // Al volver al juego, Deactivated cancela el lector de prioridad baja.
+                        if(!CanLoadImages){needReload=true;continue;}
+                        if(state==Phase.Ready){
+                            await Task.Delay(180,token);
+                            if(!CanLoadImages){needReload=true;continue;}
                         }
                         await MediaTools.ThumbnailAsync(f.FullName,jpg,token);
+                        token.ThrowIfCancellationRequested();
+                        bmp=await Task.Run(()=>ReadImage(jpg),token);
                     }
-                    token.ThrowIfCancellationRequested();
-                    bmp=await Task.Run(()=>{
-                        var b=new BitmapImage();
-                        using var stream=File.OpenRead(jpg);
-                        b.BeginInit();b.CacheOption=BitmapCacheOption.OnLoad;
-                        b.StreamSource=stream;b.EndInit();b.Freeze();
-                        return b;
-                    },token);
                     token.ThrowIfCancellationRequested();
                     photos[c.Key]=new(bmp);
                 }
                 c.Image.Source=bmp;
             } catch(OperationCanceledException){return;}
-            catch(Exception ex){c.Image.ToolTip=ex.Message;c.Duration.Text="Sin vista previa";}
+            catch(Exception ex){
+                c.Image.ToolTip="No se pudo cargar la miniatura. Pulsa F5 para reintentar. "+ex.Message;
+                if(c.Duration.Text=="--:--")c.Duration.Text="Sin vista previa";
+            }
         }
     }
 }

@@ -13,7 +13,8 @@ public partial class MainWindow
     }
     void LoadStrip()
     {
-        if(editorPath==null || sleeping || exiting || state!=Phase.Off || WindowState==WindowState.Minimized)return;
+        if(editorPath==null || sleeping || exiting || WindowState==WindowState.Minimized ||
+            (state!=Phase.Off && !(state==Phase.Ready && IsActive)))return;
         CancelStrip();
         stripStop=new();
         _=TimeBar.LoadFramesAsync(editorPath,stripStop.Token);
