@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Windows.Automation;
-using System.Windows.Markup;
+
 
 namespace Racha;
 
@@ -33,7 +33,7 @@ public partial class MainWindow
     {
         readonly MainWindow host;
         public Process Engine { get; }
-        readonly ControlTemplate track;
+
         readonly List<Channel> channels=[];
         bool pinned, closing, pipeFailed;
 
@@ -55,48 +55,17 @@ public partial class MainWindow
             Owner=owner;
             Style=(Style)FindResource("Frame");
             Title="Mezclador de Racha";
-            Background=BrushOf("#191B20");
+            Background=BrushOf("#17181E");
             WindowStartupLocation=WindowStartupLocation.Manual;
             ResizeMode=ResizeMode.NoResize;
             ShowInTaskbar=false;
             SizeToContent=SizeToContent.Height;
-            Width=378;
-            track=(ControlTemplate)XamlReader.Parse("""
-            <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Slider">
-              <Grid Background="Transparent">
-                <Border Background="#40444C" Height="4" CornerRadius="2"/>
-                <Track x:Name="PART_Track">
-                  <Track.DecreaseRepeatButton>
-                    <RepeatButton Focusable="False" Command="Slider.DecreaseLarge">
-                      <RepeatButton.Template><ControlTemplate TargetType="RepeatButton">
-                        <Border Background="#AFE373" CornerRadius="2" Height="4" Margin="0,0,-6,0"/>
-                      </ControlTemplate></RepeatButton.Template>
-                    </RepeatButton>
-                  </Track.DecreaseRepeatButton>
-                  <Track.Thumb>
-                    <Thumb Width="14" Height="14" Cursor="Hand">
-                      <Thumb.Template><ControlTemplate TargetType="Thumb">
-                        <Ellipse Fill="#C1F87A" Stroke="#32452D" StrokeThickness="1"/>
-                      </ControlTemplate></Thumb.Template>
-                    </Thumb>
-                  </Track.Thumb>
-                  <Track.IncreaseRepeatButton>
-                    <RepeatButton Focusable="False" Command="Slider.IncreaseLarge">
-                      <RepeatButton.Template><ControlTemplate TargetType="RepeatButton">
-                        <Border Background="Transparent"/>
-                      </ControlTemplate></RepeatButton.Template>
-                    </RepeatButton>
-                  </Track.IncreaseRepeatButton>
-                </Track>
-              </Grid>
-            </ControlTemplate>
-            """);
+            Width=384;
             Plan(active);
             var body=new StackPanel();
-            Content=new Border { Background=Background,BorderBrush=BrushOf("#393D46"),BorderThickness=new(1),
-                CornerRadius=new(9),Padding=new(13,6,13,9),Child=body };
-            var header=new DockPanel { Height=38,Background=Brushes.Transparent };
+            Content=new Border { Background=Background,BorderBrush=BrushOf("#35343F"),BorderThickness=new(1),
+                CornerRadius=new(12),Padding=new(12,8,12,12),Child=body };
+            var header=new DockPanel { Height=40,Background=Brushes.Transparent };
             var close=IconButton("\uE8BB","Cerrar mezclador");
             close.Click+=(_,_)=>Close();
             DockPanel.SetDock(close,Dock.Right);
@@ -111,22 +80,22 @@ public partial class MainWindow
                     Owner=host;
                 }
                 pin.Content=pinned?"\uE77A":"\uE718";
-                pin.Foreground=(Brush)FindResource(pinned?"Accent":"Pale");
+                pin.Foreground=pinned?BrushOf("#C4ABFF"):(Brush)FindResource("Pale");
                 pin.ToolTip=pinned?"Dejar de mantener encima":"Mantener siempre visible";
                 AutomationProperties.SetName(pin,(string)pin.ToolTip);
             };
             DockPanel.SetDock(pin,Dock.Right);
             header.Children.Add(pin);
             var heading=new TextBlock {Text="Mezclador",FontSize=17,FontWeight=FontWeights.SemiBold,
-                VerticalAlignment=VerticalAlignment.Center,Margin=new(6,0,0,0)};
+                VerticalAlignment=VerticalAlignment.Center,Margin=new(8,0,0,0)};
             header.Children.Add(heading);
             header.MouseLeftButtonDown+=(_,e)=>{if(e.LeftButton==MouseButtonState.Pressed)DragMove();};
             body.Children.Add(header);
             if(channels.Count==1)
                 body.Children.Add(new TextBlock{Text="No hay fuentes de audio activas.",Foreground=(Brush)FindResource("Pale"),
-                    Margin=new(6,5,0,9),FontSize=13});
+                    Margin=new(8,4,0,8),FontSize=13});
             foreach(var channel in channels){
-                if(channel.Index<0)body.Children.Add(new Border{Height=1,Background=(Brush)FindResource("Line"),Margin=new(5,5,5,5)});
+                if(channel.Index<0)body.Children.Add(new Border{Height=1,Background=(Brush)FindResource("Line"),Margin=new(8,4,8,4)});
                 body.Children.Add(MakeRow(channel));
             }
 
@@ -138,7 +107,7 @@ public partial class MainWindow
             var corner=map.Transform(physical);
             var bounds=new Rect(map.Transform(new Point(area.Left,area.Top)),map.Transform(new Point(area.Right,area.Bottom)));
             Left=Math.Clamp(corner.X-Width,bounds.Left,Math.Max(bounds.Left,bounds.Right-Width));
-            Top=Math.Clamp(corner.Y,bounds.Top,Math.Max(bounds.Top,bounds.Bottom-(70+channels.Count*42)));
+            Top=Math.Clamp(corner.Y,bounds.Top,Math.Max(bounds.Top,bounds.Bottom-(72+channels.Count*44)));
             SourceInitialized+=(_,_)=>Native.Rounded(this);
             ContentRendered+=(_,_)=>Top=Math.Clamp(Top,bounds.Top,Math.Max(bounds.Top,bounds.Bottom-ActualHeight));
             PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Escape){e.Handled=true;Close();}};
@@ -151,6 +120,12 @@ public partial class MainWindow
         }
 
         void HostClosed(object? sender,EventArgs e){if(!closing)Close();}
+        protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+        {
+            closing=true;
+            base.OnClosing(e);
+            if(e.Cancel)closing=false;
+        }
         protected override void OnClosed(EventArgs e)
         {
             closing=true;
@@ -181,7 +156,7 @@ public partial class MainWindow
                     var parts=app.Target.Split(':');
                     if(parts.Length!=3 || string.IsNullOrWhiteSpace(parts[2]) || !used.Add(parts[2]))continue;
                     string target=app.Target;
-                    int Find(Prefs s)=>Array.FindIndex(s.AudioApps,a=>a is {Enabled:true} && a.Target==target);
+                    int Find(Prefs s)=>s.AudioApps==null?-1:Array.FindIndex(s.AudioApps,a=>a is {Enabled:true} && a.Target==target);
                     int? Read(Prefs s) {int i=Find(s);return i<0?null:s.AudioApps[i].Volume;}
                     void Write(Prefs s,int value)
                     {
@@ -204,23 +179,23 @@ public partial class MainWindow
         Button IconButton(string glyph,string tip)
         {
             var b=new Button{Content=glyph,ToolTip=tip,Style=(Style)FindResource("ChromeButton"),
-                Width=32,Height=30,Padding=new(0),FontSize=14};
+                Width=32,Height=32,Padding=new(0),FontSize=14};
             AutomationProperties.SetName(b,tip);
             return b;
         }
 
         Grid MakeRow(Channel channel)
         {
-            var row=new Grid{Height=42};
-            foreach(int width in new[]{34,100,0,58})
+            var row=new Grid{Height=44};
+            foreach(int width in new[]{36,100,0,60})
                 row.ColumnDefinitions.Add(new ColumnDefinition{Width=width==0?new(1,GridUnitType.Star):new(width)});
             var mute=IconButton(channel.Icon,channel.Title);
             row.Children.Add(mute);
             var label=new TextBlock{Text=channel.Title,FontSize=13,TextTrimming=TextTrimming.CharacterEllipsis,
-                VerticalAlignment=VerticalAlignment.Center,Margin=new(3,0,8,0),ToolTip=channel.Title};
+                VerticalAlignment=VerticalAlignment.Center,Margin=new(4,0,8,0),ToolTip=channel.Title};
             Grid.SetColumn(label,1);row.Children.Add(label);
             var slider=new Slider{Minimum=0,Maximum=150,SmallChange=1,LargeChange=5,TickFrequency=1,IsSnapToTickEnabled=true,
-                IsMoveToPointEnabled=true,Value=channel.Volume,Height=32,VerticalAlignment=VerticalAlignment.Center,Template=track};
+                IsMoveToPointEnabled=true,Value=channel.Volume,Height=32,VerticalAlignment=VerticalAlignment.Center};
             AutomationProperties.SetName(slider,"Volumen de "+channel.Title);
             Grid.SetColumn(slider,2);row.Children.Add(slider);
             var text=new TextBlock{FontSize=13,HorizontalAlignment=HorizontalAlignment.Right,
@@ -231,11 +206,11 @@ public partial class MainWindow
             {
                 bool muted=channel.Volume==0;
                 mute.Content=muted?"\uE74F":channel.Icon;
-                mute.Foreground=BrushOf(muted?"#FFA589":"#C1F87A");
+                mute.Foreground=BrushOf(muted?"#FFA589":"#C4ABFF");
                 mute.ToolTip=(muted?"Restaurar volumen de ":"Silenciar ")+channel.Title;
                 AutomationProperties.SetName(mute,(string)mute.ToolTip);
                 text.Text=channel.Volume+" %";
-                text.Foreground=(Brush)FindResource(channel.Volume>100?"Accent":"Pale");
+                text.Foreground=channel.Volume>100?BrushOf("#C4ABFF"):(Brush)FindResource("Pale");
             }
             slider.ValueChanged+=(_,e)=>{
                 int value=(int)Math.Round(e.NewValue);
@@ -270,10 +245,11 @@ public partial class MainWindow
             try {
                 // Si los ajustes han cambiado mientras el panel estaba abierto, conservarlos.
                 // Solo se escriben los controles tocados que no hayan cambiado en otra vista.
-                var latest=File.Exists(Paths.Preferences)
+                bool exists=File.Exists(Paths.Preferences);
+                var latest=exists
                     ? JsonSerializer.Deserialize<Prefs>(File.ReadAllText(Paths.Preferences))??throw new JsonException()
                     : host.prefs with {};
-                bool write=!File.Exists(Paths.Preferences);
+                bool write=!exists;
                 foreach(var c in channels){
                     if(c.Saved==c.Volume || c.Read(latest)!=c.Saved)continue;
                     c.Write(latest,c.Volume);

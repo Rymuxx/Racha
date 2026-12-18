@@ -21,6 +21,7 @@ public partial class MainWindow
                 var info=FileVersionInfo.GetVersionInfo(stagedFile);
                 var version=new Version(info.FileMajorPart,info.FileMinorPart,info.FileBuildPart);
                 if(info.ProductName!="Racha" || version!=offered?.Version || version<=Installed)throw new UpdateProblem("La versión del archivo no coincide con la publicada.");
+                Profiles.BeforeVersion(version);
                 File.Replace(stagedFile,target,backup);
             }
             try{

@@ -1,5 +1,5 @@
 using System.Windows.Controls.Primitives;
-using System.Windows.Markup;
+
 using System.Windows.Automation;
 
 namespace Racha;
@@ -18,7 +18,7 @@ internal sealed class AudioOptions : Window
     readonly CheckBox microphone, mono, denoise, separate;
     readonly DispatcherTimer timer = new() { Interval=TimeSpan.FromMilliseconds(50) };
     readonly Stopwatch clock = new();
-    readonly ControlTemplate sliderStyle;
+
     int gameLevel, systemLevel, micLevel, chime, suppression, talk;
     bool listening;
     InputTest? test;
@@ -28,9 +28,9 @@ internal sealed class AudioOptions : Window
         Result = prefs;
         Title = "Mezclador de audio";
         Style = (Style)FindResource("Frame");
-        Background = ColorOf("#191B20");
-        Width = Math.Min(704,SystemParameters.WorkArea.Width-12);
-        Height = Math.Min(690,SystemParameters.WorkArea.Height-12);
+        Background = ColorOf("#0F1014");
+        Width = Math.Min(760,SystemParameters.WorkArea.Width-24);
+        Height = Math.Min(744,SystemParameters.WorkArea.Height-24);
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         ResizeMode=ResizeMode.NoResize;
         ShowInTaskbar=false;
@@ -38,44 +38,6 @@ internal sealed class AudioOptions : Window
         Closed+=(_,_)=>EndTest();
         Deactivated+=(_,_)=>{ EndTest(); StopListening(); };
         timer.Tick+=(_,_)=>ReadLevel();
-
-        sliderStyle=(ControlTemplate)XamlReader.Parse("""
-        <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="Slider">
-          <Grid Background="Transparent">
-            <Border CornerRadius="2" Background="#41454F" Height="4"/>
-            <Track x:Name="PART_Track">
-              <Track.DecreaseRepeatButton>
-                <RepeatButton Focusable="False" Command="Slider.DecreaseLarge">
-                  <RepeatButton.Template><ControlTemplate TargetType="RepeatButton">
-                    <Border Background="#B1DE75" Height="4" Margin="0,0,-6,0" CornerRadius="2"/>
-                  </ControlTemplate></RepeatButton.Template>
-                </RepeatButton>
-              </Track.DecreaseRepeatButton>
-              <Track.Thumb>
-                <Thumb Width="14" Height="14" Cursor="Hand">
-                  <Thumb.Template><ControlTemplate TargetType="Thumb">
-                    <Ellipse Fill="#C1F87A" Stroke="#22331C" StrokeThickness="1"/>
-                  </ControlTemplate></Thumb.Template>
-                </Thumb>
-              </Track.Thumb>
-              <Track.IncreaseRepeatButton>
-                <RepeatButton Focusable="False" Command="Slider.IncreaseLarge">
-                  <RepeatButton.Template><ControlTemplate TargetType="RepeatButton">
-                    <Border Background="Transparent"/>
-                  </ControlTemplate></RepeatButton.Template>
-                </RepeatButton>
-              </Track.IncreaseRepeatButton>
-            </Track>
-          </Grid>
-          <ControlTemplate.Triggers>
-            <Trigger Property="IsKeyboardFocused" Value="True">
-              <Setter Property="Background" Value="#41454F"/>
-              <Setter TargetName="PART_Track" Property="Opacity" Value=".85"/>
-            </Trigger>
-          </ControlTemplate.Triggers>
-        </ControlTemplate>
-        """);
 
         apps=(prefs.AudioApps??[]).Where(a=>a is not null && !string.IsNullOrWhiteSpace(a.Target))
             .DistinctBy(a=>ExeOf(a.Target), StringComparer.OrdinalIgnoreCase).Take(3).ToList();
@@ -87,16 +49,19 @@ internal sealed class AudioOptions : Window
         talk=prefs.TalkKey is >=1 and <=254 ? prefs.TalkKey : 0;
 
         var shell=new DockPanel();
-        Content = new Border { Child=shell, Padding=new(28,0,28,0), CornerRadius=new(9),
+        Content = new Border { Child=shell, Padding=new(24,0,24,0), CornerRadius=new(14),
             BorderBrush=BrushOf("Line"), BorderThickness=new(1) };
+        if(Width<660)shell.LayoutTransform=new ScaleTransform(Width/660,Width/660);
         var close=Btn("\uE8BB",null,"ChromeButton");
         close.ToolTip="Cerrar";
         close.IsCancel=true;
         var title=Label(Title);
         title.Style=(Style)FindResource("Title");
-        var header=Row((0,title),(-1,close));
+        var glyph=new TextBlock {Text="\uE767",Style=(Style)FindResource("Symbol"),Foreground=ColorOf("#C4ABFF"),FontSize=18};
+        var mark=new Border {Width=36,Height=36,CornerRadius=new(10),Background=ColorOf("#2A2240"),Child=glyph};
+        var header=Row((-1,mark),(0,title),(-1,close));
         header.Background=Brushes.Transparent;
-        header.Height=64;
+        header.Height=Height<720?56:72;
         header.MouseLeftButtonDown+=(_,e)=>{if(e.LeftButton==MouseButtonState.Pressed)DragMove();};
         DockPanel.SetDock(header,Dock.Top);
         shell.Children.Add(header);
@@ -105,50 +70,59 @@ internal sealed class AudioOptions : Window
         micTab=Btn("Micrófono",()=>Switch(true),"Plain");
         var tabs=new UniformGrid { Columns=2 };
         tabs.Children.Add(mixTab);tabs.Children.Add(micTab);
-        var nav=new Border{Child=tabs,Background=ColorOf("#101216"),CornerRadius=new(9),Padding=new(4),Margin=new(0,0,0,12)};
+        var nav=new Border{Child=tabs,Background=BrushOf("Panel"),CornerRadius=new(12),Padding=new(4),Margin=new(0,0,0,16)};
         DockPanel.SetDock(nav,Dock.Top);
         shell.Children.Add(nav);
         var cancel=Btn("Cancelar",null,"Plain");cancel.IsCancel=true;
-        var footer=Row((0,Tip("Confirma los cambios al guardar los ajustes.")),(-1,cancel),(-1,Btn("Aplicar",Accept,"Primary")));
-        footer.Height=70;
-        DockPanel.SetDock(footer,Dock.Bottom);
-        shell.Children.Add(footer);
-        scroll.Padding=new(1,0,3,0);
+        var hint=Tip("Los cambios se confirman al guardar los ajustes.");
+        hint.Margin=new(0);
+        var footer=Row((0,hint),(-1,cancel),(-1,Btn("Aplicar",Accept,"Primary")));
+        footer.Height=Height<720?60:72;
+        var footerBar=new Border{Child=footer,BorderBrush=BrushOf("Line"),BorderThickness=new(0,1,0,0),Margin=new(0,12,0,0)};
+        DockPanel.SetDock(footerBar,Dock.Bottom);
+        shell.Children.Add(footerBar);
+        scroll.Margin=new(0,0,-16,0);
+        mix.Margin=voice.Margin=new(0,0,16,0);
         shell.Children.Add(scroll);
 
         var screens=prefs.Mode=="monitor";
         main.ItemsSource=screens ? new[]{"Sin audio principal","Todo el sistema"} : new[]{"Sin audio principal","Todo el sistema","Juego"};
         main.SelectedIndex=prefs.SystemAudio ? 1 : prefs.GameAudio && !screens ? 2 : 0;
         var mainGain=new Grid();
-        mix.Children.Add(Heading("Audio principal"));
-        mix.Children.Add(Row((194,main),(0,mainGain)));
+        var sources=new StackPanel();
+        sources.Children.Add(Heading("Audio principal"));
+        sources.Children.Add(Row((208,main),(0,mainGain)));
         var sourceInfo=Tip("");
-        mix.Children.Add(sourceInfo);
+        sources.Children.Add(sourceInfo);
+        mix.Children.Add(PanelBox(sources));
 
         // Al grabar todo el sistema, WASAPI ya incluye las aplicaciones adicionales.
-        var block=Row((0,Heading("Aplicaciones adicionales")),(-1,appCount=Tip("")));
-        block.Margin=new(0,13,0,0);
+        appCount=Tip("");
+        appCount.Foreground=ColorOf("#C4ABFF");
+        appCount.Margin=new(0,0,0,8);
+        var block=Row((0,Heading("Aplicaciones adicionales")),(-1,appCount));
         extra.Children.Add(block);
         add=Btn("Añadir",AddApp);
         var reload=RefreshButton("Actualizar ventanas",RefreshApps);
         windows.DisplayMemberPath=nameof(AppChoice.Caption);
         windows.SelectionChanged+=(_,_)=>add.IsEnabled=windows.SelectedItem is AppChoice {Window:not null} && apps.Count<3;
         var chooser=Row((0,windows),(-1,reload),(-1,add));
-        chooser.Margin=new(0,0,0,5);
         extra.Children.Add(chooser);
         extra.Children.Add(appsView);
-        mix.Children.Add(extra);
+        var extraBox=PanelBox(extra);
+        mix.Children.Add(extraBox);
         separate=Toggle("Guardar también una pista por fuente",prefs.SeparateAudio);
         var split=new StackPanel();
         split.Children.Add(separate);
-        split.Children.Add(Tip("La primera pista contiene la mezcla completa. Las demás permiten escuchar cada fuente por separado."));
-        mix.Children.Add(PanelBox(split));
-        mix.Children.Add(Heading("Aviso al guardar el clip"));
+        split.Children.Add(Tip("El clip incluye la mezcla completa y una pista independiente para cada fuente activa."));
+        split.Children.Add(new Border{Background=BrushOf("Line"),Height=1,Margin=new(0,16,0,16)});
+        split.Children.Add(Heading("Aviso al guardar el clip"));
         var chimeButton=Btn("Probar aviso",()=>Chime.Play(chime));
         chimeButton.IsEnabled=chime>0;
         var sound=Volume("Volumen del aviso",chime,n=>{chime=n;chimeButton.IsEnabled=n>0;});
-        mix.Children.Add(Row((0,sound),(-1,chimeButton)));
-        mix.Children.Add(Tip("Pon el aviso al 0 % para silenciarlo."));
+        split.Children.Add(Row((0,sound),(-1,chimeButton)));
+        split.Children.Add(Tip("El 0 % silencia el aviso."));
+        mix.Children.Add(PanelBox(split,true));
         void SetPrimary() {
             bool system=main.SelectedIndex==1;
             mainGain.Children.Clear();
@@ -156,18 +130,20 @@ internal sealed class AudioOptions : Window
                 mainGain.Children.Add(Volume(system?"Volumen del sistema":"Volumen del juego",system?systemLevel:gameLevel,n=>{
                     if (system) systemLevel=n; else gameLevel=n;
                 }));
-            extra.Visibility=system?Visibility.Collapsed:Visibility.Visible;
+            extraBox.Visibility=system?Visibility.Collapsed:Visibility.Visible;
+            if(!system && windows.ItemsSource==null)ShowApps();
             sourceInfo.Text=system?"Incluye todas las aplicaciones y notificaciones. Se omiten las fuentes adicionales para evitar duplicados."
                 : main.SelectedIndex==0?"Puedes grabar el micrófono o las aplicaciones que elijas abajo."
                 : "Elige otras aplicaciones si quieres incluir llamadas o música en la grabación.";
         }
         main.SelectionChanged+=(_,_)=>SetPrimary();
         SetPrimary();
-        ShowApps();
 
         microphone=Toggle("Grabar micrófono",prefs.Mic);
         var micGain=Volume("Volumen del micrófono",micLevel,n=>micLevel=n);
-        mix.Children.Insert(3,Row((194,microphone),(0,micGain)));
+        var micRow=Row((208,microphone),(0,micGain));
+        micRow.Margin=new(0,12,0,0);
+        sources.Children.Add(micRow);
         var micSwitch=Toggle("Grabar micrófono",prefs.Mic);
         var micGain2=Volume("Volumen del micrófono",micLevel,n=>micLevel=n);
         // Las dos vistas mantienen el mismo interruptor y valor de ganancia.
@@ -175,34 +151,39 @@ internal sealed class AudioOptions : Window
             Source=microphone, Mode=System.Windows.Data.BindingMode.TwoWay });
         ((Slider)micGain2.Children[0]).SetBinding(Slider.ValueProperty,new System.Windows.Data.Binding("Value"){
             Source=(Slider)micGain.Children[0], Mode=System.Windows.Data.BindingMode.TwoWay });
-        voice.Children.Add(Row((194,micSwitch),(0,micGain2)));
-        voice.Children.Add(Heading("Dispositivo de entrada",12));
-        voice.Children.Add(Row((0,devices),(-1,RefreshButton("Actualizar micrófonos",RefreshDevices))));
+        var input=new StackPanel();
+        input.Children.Add(Row((208,micSwitch),(0,micGain2)));
+        input.Children.Add(Heading("Dispositivo de entrada",12));
+        input.Children.Add(Row((0,devices),(-1,RefreshButton("Actualizar micrófonos",RefreshDevices))));
         testButton=Btn("Probar micro",ToggleTest);
         meter.Background=BrushOf("Accent");
-        var level=new Border { Background=ColorOf("#41454F"), Height=8, CornerRadius=new(4),Child=meter };
-        var testPanel=new StackPanel();
-        testPanel.Children.Add(Row((-1,testButton),(0,level)));
+        var level=new Border { Background=ColorOf("#3D3B4D"), Height=8, CornerRadius=new(4),Child=meter };
+        var testRow=Row((-1,testButton),(0,level));
+        testRow.Margin=new(0,16,0,0);
+        input.Children.Add(testRow);
         testStatus=Tip(TestHint);
-        testPanel.Children.Add(testStatus);
-        voice.Children.Add(PanelBox(testPanel));
+        input.Children.Add(testStatus);
+        voice.Children.Add(PanelBox(input));
         devices.SelectionChanged+=(_,_)=>{EndTest(); testButton.IsEnabled=devices.SelectedItem is DeviceChoice {Available:true};};
 
         mono=Toggle("Mezclar en mono",prefs.MonoMic);
-        voice.Children.Add(mono);
-        voice.Children.Add(Tip("Usa ambos canales cuando el micrófono solo se oye de un lado."));
+        var effects=new StackPanel();
+        effects.Children.Add(mono);
+        effects.Children.Add(Tip("Actívalo si tu voz solo se oye de un lado."));
         denoise=Toggle("Reducir ruido",prefs.Denoise);
         var attenuate=Volume("Reducción de ruido",suppression,n=>suppression=n,true);
-        var noiseRow=Row((194,denoise),(0,attenuate));
-        noiseRow.Margin=new(0,15,0,0);
-        voice.Children.Add(noiseRow);
-        voice.Children.Add(Tip("Cuanto más negativo sea el valor, más ruido se elimina. Si la voz suena metálica, acércalo a 0 dB."));
+        var noiseRow=Row((208,denoise),(0,attenuate));
+        noiseRow.Margin=new(0,12,0,0);
+        effects.Children.Add(noiseRow);
+        effects.Children.Add(Tip("Los valores más negativos reducen más ruido. Si tu voz suena metálica, acerca el nivel a 0 dB."));
+        voice.Children.Add(PanelBox(effects));
         void ShowFilter() {
             bool on=denoise.IsChecked==true; attenuate.IsEnabled=on; attenuate.Opacity=on?1:.4;
         }
         denoise.Click+=(_,_)=>ShowFilter(); ShowFilter();
 
-        voice.Children.Add(Heading("Pulsar para hablar",17));
+        var keys=new StackPanel();
+        keys.Children.Add(Heading("Pulsar para hablar"));
         keyButton=Btn("",null);
         keyButton.Click+=(_,_)=>{
             listening=true;
@@ -217,9 +198,11 @@ internal sealed class AudioOptions : Window
             e.Handled=true;
             StopListening();
         };
-        voice.Children.Add(Row((0,keyButton),(-1,Btn("Quitar tecla",()=>{talk=0;StopListening();},"Plain"))));
+        keyButton.Foreground=ColorOf("#C4ABFF");
+        keys.Children.Add(Row((0,keyButton),(-1,Btn("Quitar tecla",()=>{talk=0;StopListening();},"Plain"))));
         pttInfo=Tip("");
-        voice.Children.Add(pttInfo);
+        keys.Children.Add(pttInfo);
+        voice.Children.Add(PanelBox(keys,true));
         StopListening();
         Switch(false);
     }
@@ -227,9 +210,9 @@ internal sealed class AudioOptions : Window
     static Brush ColorOf(string hex) => new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
     Brush BrushOf(string key) => (Brush)FindResource(key);
     TextBlock Label(string text)=>new(){Text=text,VerticalAlignment=VerticalAlignment.Center};
-    TextBlock Tip(string text)=>new(){Text=text,Style=(Style)FindResource("Secondary"),Margin=new(0,6,0,0),TextWrapping=TextWrapping.Wrap};
-    TextBlock Heading(string text,double top=0)=>new(){Text=text,FontWeight=FontWeights.SemiBold,Margin=new(0,top,0,7)};
-    Border PanelBox(FrameworkElement child)=>new(){Child=child,Background=ColorOf("#22252B"),Padding=new(14,12,14,12),CornerRadius=new(9),Margin=new(0,12,0,14)};
+    TextBlock Tip(string text)=>new(){Text=text,Style=(Style)FindResource("Secondary"),Margin=new(0,8,0,0),TextWrapping=TextWrapping.Wrap};
+    TextBlock Heading(string text,double top=0)=>new(){Text=text,FontWeight=FontWeights.SemiBold,Margin=new(0,top,0,8)};
+    Border PanelBox(FrameworkElement child,bool last=false)=>new(){Child=child,Background=BrushOf("Panel"),BorderBrush=BrushOf("Line"),BorderThickness=new(1),Padding=new(16),CornerRadius=new(12),Margin=new(0,0,0,last?0:12)};
     static CheckBox Toggle(string text,bool on) => new(){Content=text,IsChecked=on,VerticalAlignment=VerticalAlignment.Center};
     Button Btn(string label,Action? click,string? style=null)
     {
@@ -241,7 +224,7 @@ internal sealed class AudioOptions : Window
     Button RefreshButton(string tip,Action click)
     {
         var b=Btn("\uE72C",click,"Plain");
-        b.ToolTip=tip;b.FontFamily=new("Segoe Fluent Icons");b.Padding=new(5,0,5,0);
+        b.ToolTip=tip;b.FontFamily=new("Segoe Fluent Icons");b.Padding=new(8,0,8,0);
         AutomationProperties.SetName(b,tip);
         return b;
     }
@@ -267,7 +250,7 @@ internal sealed class AudioOptions : Window
         value.HorizontalAlignment=HorizontalAlignment.Right;
         value.Foreground=BrushOf("Pale");
         var bar=new Slider{Minimum=min,Maximum=max,TickFrequency=1,SmallChange=1,LargeChange=5,IsSnapToTickEnabled=true,
-            IsMoveToPointEnabled=true,Value=current,Height=36,Template=sliderStyle,ToolTip=name};
+            IsMoveToPointEnabled=true,Value=current,Height=36,ToolTip=name};
         AutomationProperties.SetName(bar,name);
         bar.ValueChanged+=(_,e)=>{int n=(int)Math.Round(e.NewValue);value.Text=Format(n);change(n);};
         return Row((0,bar),(76,value));
@@ -276,16 +259,16 @@ internal sealed class AudioOptions : Window
     {
         StopListening();
         EndTest();
-        mixTab.Background=mic?Brushes.Transparent:ColorOf("#2B2F36");
-        micTab.Background=mic?ColorOf("#2B2F36"):Brushes.Transparent;
-        mixTab.Foreground=BrushOf(mic?"Pale":"Ink");
-        micTab.Foreground=BrushOf(mic?"Ink":"Pale");
+        mixTab.Background=mic?Brushes.Transparent:ColorOf("#302446");
+        micTab.Background=mic?ColorOf("#302446"):Brushes.Transparent;
+        mixTab.Foreground=mic?BrushOf("Pale"):ColorOf("#C4ABFF");
+        micTab.Foreground=mic?ColorOf("#C4ABFF"):BrushOf("Pale");
         if(mic && devices.Items.Count==0)RefreshDevices();
         scroll.Content=mic?voice:mix;
         scroll.ScrollToTop();
     }
 
-    sealed record AppChoice(string Caption,Source? Window);
+    sealed record AppChoice(string Caption,Source? Window){public override string ToString()=>Caption;}
     static string ExeOf(string target)=>target.Split(':').Last();
     void RefreshApps()
     {
@@ -319,7 +302,9 @@ internal sealed class AudioOptions : Window
             var remove=Btn("\uE711",()=>{apps.RemoveAt(index);ShowApps();},"ChromeButton");
             remove.ToolTip="Quitar "+app.Label;
             AutomationProperties.SetName(remove,"Quitar "+app.Label);
-            appsView.Children.Add(Row((194,on),(0,level),(-1,remove)));
+            var row=Row((208,on),(0,level),(-1,remove));
+            row.Margin=new(0,8,0,0);
+            appsView.Children.Add(row);
         }
         RefreshApps();
     }

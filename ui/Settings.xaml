@@ -1,223 +1,339 @@
 <Window x:Class="Racha.Settings" x:ClassModifier="internal" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="Ajustes de Racha" Style="{StaticResource Frame}" Width="740" Height="762" WindowStartupLocation="CenterOwner" ResizeMode="NoResize" ShowInTaskbar="False" Background="#191B20">
+ Title="Ajustes de Racha" Style="{StaticResource Frame}" Width="848" Height="768" WindowStartupLocation="CenterOwner" ResizeMode="NoResize" ShowInTaskbar="False" Background="#0F1014">
  <Window.Resources>
+  <SolidColorBrush x:Key="Lilac" Color="#C4ABFF"/>
   <Style x:Key="Label" BasedOn="{StaticResource Secondary}" TargetType="TextBlock">
-   <Setter Property="Margin" Value="1,0,0,7"/><Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Foreground" Value="{StaticResource Ink}"/><Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Margin" Value="0,0,0,8"/>
   </Style>
   <Style x:Key="Tip" BasedOn="{StaticResource Secondary}" TargetType="TextBlock">
-   <Setter Property="Margin" Value="1,7,0,0"/><Setter Property="TextWrapping" Value="Wrap"/>
+   <Setter Property="Margin" Value="0,8,0,0"/><Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
   <Style x:Key="Nav" BasedOn="{StaticResource Plain}" TargetType="Button">
-   <Setter Property="Margin" Value="2"/><Setter Property="Height" Value="36"/>
+   <Setter Property="Padding" Value="4,0"/><Setter Property="Height" Value="40"/><Setter Property="FontSize" Value="14"/>
+  </Style>
+  <Style x:Key="Group" TargetType="Border">
+   <Setter Property="Background" Value="{StaticResource Panel}"/><Setter Property="CornerRadius" Value="12"/>
+   <Setter Property="Padding" Value="16"/><Setter Property="Margin" Value="0,0,0,12"/>
+   <Setter Property="BorderBrush" Value="{StaticResource Line}"/><Setter Property="BorderThickness" Value="1"/>
+  </Style>
+  <Style x:Key="SummaryBox" TargetType="Border">
+   <Setter Property="Background" Value="#231D35"/><Setter Property="CornerRadius" Value="10"/>
+   <Setter Property="Padding" Value="16,12"/>
+  </Style>
+  <Style x:Key="SummaryText" BasedOn="{StaticResource Secondary}" TargetType="TextBlock">
+   <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Foreground" Value="#DDCFFF"/>
+   <Setter Property="FontWeight" Value="Medium"/><Setter Property="Margin" Value="12,0,0,0"/>
+  </Style>
+  <Style x:Key="Profile" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="Height" Value="60"/><Setter Property="Padding" Value="4,0"/><Setter Property="Margin" Value="4,0"/>
+   <Setter Property="BorderThickness" Value="1"/><Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+   <Setter Property="Background" Value="{StaticResource Panel}"/>
+  </Style>
+  <Style x:Key="ProfileDetail" TargetType="TextBlock">
+   <Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="Normal"/>
+   <Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="Opacity" Value=".84"/><Setter Property="Margin" Value="0,4,0,0"/>
   </Style>
  </Window.Resources>
- <Border BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8" Padding="30,0">
-  <DockPanel>
-   <Grid Height="69" DockPanel.Dock="Top" Background="Transparent" MouseLeftButtonDown="Drag">
-    <TextBlock Text="Ajustes de captura" Style="{StaticResource Title}"/>
-    <Button HorizontalAlignment="Right" Style="{StaticResource ChromeButton}" Content="&#xE8BB;" IsCancel="True" ToolTip="Cerrar"/>
+ <Border BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="14">
+  <DockPanel x:Name="PageShell">
+   <Grid x:Name="HeadingBar" Height="72" Margin="24,0" DockPanel.Dock="Top" Background="Transparent" MouseLeftButtonDown="Drag">
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+     <Border Width="36" Height="36" CornerRadius="10" Background="#2A2240" Margin="0,0,12,0">
+      <TextBlock Text="&#xE713;" FontSize="18" Style="{StaticResource Symbol}" Foreground="{StaticResource Lilac}"/>
+     </Border>
+     <TextBlock Text="Ajustes" Style="{StaticResource Title}"/>
+    </StackPanel>
+    <Button HorizontalAlignment="Right" Style="{StaticResource ChromeButton}" Content="&#xE8BB;" IsCancel="True" ToolTip="Cerrar sin guardar" AutomationProperties.Name="Cerrar sin guardar"/>
    </Grid>
-   <Border Background="#101216" CornerRadius="9" Padding="2" DockPanel.Dock="Top" Margin="0,0,0,20">
+   <Border Background="{StaticResource Panel}" CornerRadius="12" Padding="4" DockPanel.Dock="Top" Margin="24,0,24,16">
     <UniformGrid Columns="4">
-     <Button x:Name="GeneralTab" Click="PageClick" Tag="0" Content="Captura" Style="{StaticResource Nav}"/>
-     <Button x:Name="VideoTab" Click="PageClick" Tag="1" Content="Vídeo y calidad" Style="{StaticResource Nav}"/>
-     <Button x:Name="GamesTab" Click="PageClick" Tag="2" Content="Juegos" Style="{StaticResource Nav}"/>
-     <Button x:Name="StorageTab" Click="PageClick" Tag="3" Content="Almacenamiento" Style="{StaticResource Nav}"/>
+     <Button x:Name="GeneralTab" Click="PageClick" Tag="0" Style="{StaticResource Nav}" AutomationProperties.Name="Captura">
+      <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Symbol}" Text="&#xE714;" Margin="0,0,8,0"/><TextBlock Text="Captura"/></StackPanel>
+     </Button>
+     <Button x:Name="VideoTab" Click="PageClick" Tag="1" Style="{StaticResource Nav}" AutomationProperties.Name="Vídeo y calidad">
+      <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Symbol}" Text="&#xE8B2;" Margin="0,0,8,0"/><TextBlock Text="Vídeo y calidad"/></StackPanel>
+     </Button>
+     <Button x:Name="GamesTab" Click="PageClick" Tag="2" Style="{StaticResource Nav}" AutomationProperties.Name="Juegos">
+      <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Symbol}" Text="&#xE7FC;" Margin="0,0,8,0"/><TextBlock Text="Juegos"/></StackPanel>
+     </Button>
+     <Button x:Name="StorageTab" Click="PageClick" Tag="3" Style="{StaticResource Nav}" AutomationProperties.Name="Almacenamiento">
+      <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Symbol}" Text="&#xE8B7;" Margin="0,0,8,0"/><TextBlock Text="Almacenamiento"/></StackPanel>
+     </Button>
     </UniformGrid>
    </Border>
-   <Grid Height="77" DockPanel.Dock="Bottom">
-    <TextBlock x:Name="Validation" Foreground="#FFB69F" TextWrapping="Wrap" FontSize="13" VerticalAlignment="Center" Margin="1,0,271,0"/>
-    <Button IsCancel="True" Content="Cancelar" Style="{StaticResource Plain}" HorizontalAlignment="Right" Margin="0,0,164,0"/>
-    <Button Content="Guardar ajustes" Style="{StaticResource Primary}" HorizontalAlignment="Right" Click="Accept"/>
-   </Grid>
-   <ScrollViewer x:Name="Body" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <Grid Margin="1,0,2,1">
+   <Border DockPanel.Dock="Bottom" Margin="0,12,0,0" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="24,0">
+    <Grid x:Name="Footer" Height="72">
+     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <TextBlock x:Name="Validation" Foreground="#FFC5A6" TextWrapping="Wrap" FontSize="13" VerticalAlignment="Center" Margin="0,0,16,0"/>
+     <Button Grid.Column="1" IsCancel="True" Content="Cancelar" Style="{StaticResource Plain}" Margin="0,0,12,0"/>
+     <Button Grid.Column="2" Content="Guardar ajustes" Style="{StaticResource Primary}" Click="Accept"/>
+    </Grid>
+   </Border>
+   <ScrollViewer x:Name="Body" Margin="24,0,8,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <Grid Margin="0,0,16,0">
      <StackPanel x:Name="General">
-      <Grid>
-       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-       <StackPanel Margin="0,0,9,0">
-        <TextBlock Style="{StaticResource Label}" Text="Modo de captura"/>
-        <ComboBox x:Name="ModeBox" SelectionChanged="ModeChanged"><ComboBoxItem>Juegos · Automático</ComboBoxItem><ComboBoxItem>Ventana · Manual</ComboBoxItem><ComboBoxItem>Pantalla · Manual</ComboBoxItem></ComboBox>
-       </StackPanel>
-       <Grid Grid.Column="1" Margin="9,0,0,0">
-        <CheckBox x:Name="Login" Content="Iniciar con Windows en la bandeja" VerticalAlignment="Center" Margin="3,21,0,0"/>
-        <Grid x:Name="ManualSource" Visibility="Collapsed">
-         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="41"/></Grid.ColumnDefinitions>
-         <StackPanel>
-          <TextBlock Style="{StaticResource Label}" Text="Fuente"/>
-          <ComboBox x:Name="SourceBox" SelectionChanged="Changed"/>
-         </StackPanel>
-         <Button Margin="5,0,0,0" Padding="0" Grid.Column="1" Style="{StaticResource Plain}" Content="&#xE72C;" FontFamily="Segoe Fluent Icons" ToolTip="Actualizar fuentes" VerticalAlignment="Bottom" Click="RefreshSources"/>
-        </Grid>
-       </Grid>
-      </Grid>
-      <TextBlock x:Name="Privacy" Style="{StaticResource Tip}"/>
-      <Grid Margin="0,18,0,0">
-       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-       <StackPanel Margin="0,0,9,0">
-        <TextBlock Style="{StaticResource Label}" Text="Duración del clip"/>
-        <ComboBox x:Name="DurationBox" SelectionChanged="Changed"/>
-       </StackPanel>
-       <StackPanel Grid.Column="1" Margin="9,0,0,0">
-        <TextBlock Style="{StaticResource Label}" Text="Tecla para guardar"/>
-        <Button x:Name="KeyButton" Click="Listen" PreviewKeyDown="KeyPressed" LostKeyboardFocus="StopListen" ToolTip="Pulsa aquí y luego una tecla o combinación"/>
-       </StackPanel>
-      </Grid>
-      <Grid Margin="0,18,0,0">
-       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-       <StackPanel Margin="0,0,9,0">
-        <TextBlock Style="{StaticResource Label}" Text="Audio"/>
-        <ComboBox x:Name="AudioBox"/>
-       </StackPanel>
-       <StackPanel Grid.Column="1" Margin="10,22,0,0" Orientation="Horizontal" VerticalAlignment="Center">
-        <CheckBox Content="Micrófono" x:Name="MicBox" Margin="2,0,24,0"/>
-        <CheckBox Content="Cursor" x:Name="CursorBox"/>
-       </StackPanel>
-      </Grid>
-      <Button Margin="0,10,0,0" Content="Mezclador de audio y micrófono" Click="Mix"/>
-      <Grid Margin="0,18,0,0">
-       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-       <StackPanel Margin="0,0,9,0">
-        <TextBlock Style="{StaticResource Label}" Text="Búfer de los últimos minutos"/>
-        <ComboBox x:Name="BufferBox" SelectionChanged="Changed">
-         <ComboBoxItem>Automático</ComboBoxItem><ComboBoxItem>Memoria RAM</ComboBoxItem><ComboBoxItem>Disco local</ComboBoxItem>
-        </ComboBox>
-       </StackPanel>
-       <TextBlock x:Name="BufferTip" Grid.Column="1" Style="{StaticResource Tip}" Margin="9,18,0,0"/>
-      </Grid>
-      <TextBlock Style="{StaticResource Label}" Text="Carpeta de clips" Margin="1,18,0,7"/>
-      <Grid>
-       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="auto"/></Grid.ColumnDefinitions>
-       <Border CornerRadius="7" Background="#111316" Padding="12,0">
-        <TextBlock x:Name="FolderLabel" Style="{StaticResource Secondary}" FontSize="14" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
-       </Border>
-       <Button Grid.Column="1" Margin="10,0,0,0" Content="Cambiar" Click="ChooseFolder"/>
-      </Grid>
-      <Border Background="#23292A" CornerRadius="8" Padding="13,11" Margin="0,17,0,0">
-       <TextBlock x:Name="MemoryInfo" FontSize="13" Foreground="#C5DCC9" TextWrapping="Wrap"/>
-      </Border>
-     </StackPanel>
-     <StackPanel x:Name="Video" Visibility="Collapsed">
-      <TextBlock Text="Perfiles rápidos" Style="{StaticResource Label}"/>
-      <UniformGrid Columns="4" Margin="-3,0,-3,15" x:Name="Profiles">
-       <Button Click="Quick" Tag="0" Height="56" Margin="3,0" Padding="0"><StackPanel><TextBlock Text="Ligero" HorizontalAlignment="Center"/><TextBlock Text="360p · 24 FPS" FontSize="12"/></StackPanel></Button>
-       <Button Click="Quick" Tag="1" Height="56" Margin="3,0" Padding="0"><StackPanel><TextBlock Text="Equilibrado" HorizontalAlignment="Center"/><TextBlock Text="720p · 60 FPS" FontSize="12"/></StackPanel></Button>
-       <Button Click="Quick" Tag="2" Height="56" Margin="3,0" Padding="0"><StackPanel><TextBlock Text="Alta calidad" HorizontalAlignment="Center"/><TextBlock Text="1080p · 60 FPS" FontSize="12"/></StackPanel></Button>
-       <Button Click="Quick" Tag="3" Height="56" Margin="3,0" Padding="0"><StackPanel><TextBlock Text="Ultra" HorizontalAlignment="Center"/><TextBlock Text="1440p · 60 FPS" FontSize="12"/></StackPanel></Button>
-      </UniformGrid>
-      <Grid>
-       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-       <StackPanel Margin="0,0,9,0">
-        <TextBlock Style="{StaticResource Label}" Text="Resolución de salida"/>
-        <ComboBox x:Name="HeightBox" SelectionChanged="Changed"/>
-       </StackPanel>
-       <StackPanel Grid.Column="1" Margin="9,0,0,0">
-        <TextBlock Style="{StaticResource Label}" Text="Relación de aspecto"/>
-        <ComboBox x:Name="AspectBox" SelectionChanged="Changed"><ComboBoxItem>Original del juego</ComboBoxItem><ComboBoxItem>16:9 · Conservar proporciones</ComboBoxItem><ComboBoxItem>16:9 · Estirar a pantalla completa</ComboBoxItem></ComboBox>
-       </StackPanel>
-      </Grid>
-      <Border Background="#111316" Padding="16,13" CornerRadius="9" Margin="0,16,0,0">
-       <Grid>
-        <Grid.ColumnDefinitions><ColumnDefinition Width="145"/><ColumnDefinition/></Grid.ColumnDefinitions>
-        <Grid Width="128" Height="72" HorizontalAlignment="Left">
-         <Border Background="#08090B" Width="128" Height="72" CornerRadius="3" x:Name="AspectFrame"/>
-         <Border Width="96" Height="72" Background="#28382F" BorderBrush="#9ACA77" BorderThickness="1.2" CornerRadius="3" x:Name="AspectImage">
-          <Grid>
-           <Ellipse Width="33" Height="33" Stroke="#C1F87A" StrokeThickness="1.7" x:Name="AspectCircle"/>
-           <Rectangle Width="44" Height="1" Fill="#AEC7AA" x:Name="AspectCross"/>
-           <Rectangle Width="1" Height="43" Fill="#AEC7AA"/>
-          </Grid>
-         </Border>
-        </Grid>
-        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-         <TextBlock FontWeight="SemiBold" x:Name="AspectTitle"/>
-         <TextBlock Style="{StaticResource Tip}" x:Name="AspectInfo"/>
-        </StackPanel>
-       </Grid>
-      </Border>
-      <Grid Margin="0,17,0,0">
-       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-       <StackPanel Margin="0,0,9,0">
-        <TextBlock Style="{StaticResource Label}" Text="Fotogramas por segundo"/>
-        <ComboBox x:Name="FpsBox" SelectionChanged="Changed"/>
-       </StackPanel>
-       <StackPanel Grid.Column="1" Margin="9,0,0,0">
-        <TextBlock Style="{StaticResource Label}" Text="Códec preferido"/>
-        <ComboBox x:Name="CodecBox" SelectionChanged="Changed"/>
-       </StackPanel>
-      </Grid>
-      <Grid Margin="0,17,0,0">
-       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-       <StackPanel Margin="0,0,9,0">
-        <TextBlock Style="{StaticResource Label}" Text="Calidad de imagen"/>
-        <ComboBox x:Name="QualityBox" SelectionChanged="Changed"/>
-       </StackPanel>
-       <StackPanel Grid.Column="1" Margin="9,0,0,0">
-        <TextBlock Style="{StaticResource Label}" Text="Bitrate máximo"/>
-        <ComboBox x:Name="RateBox" SelectionChanged="Changed"/>
-       </StackPanel>
-      </Grid>
-      <Grid Margin="0,17,0,0">
-       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-       <StackPanel Margin="0,0,9,0">
-        <TextBlock Style="{StaticResource Label}" Text="Perfil del codificador"/>
-        <ComboBox x:Name="PresetBox" SelectionChanged="Changed"><ComboBoxItem>P4 · Menor carga</ComboBoxItem><ComboBoxItem>P5 · Priorizar calidad</ComboBoxItem></ComboBox>
-       </StackPanel>
-       <TextBlock Text="Un CQ más bajo prioriza los detalles. Subir los FPS y el perfil exige más a la GPU." Style="{StaticResource Tip}" Grid.Column="1" Margin="9,18,0,0"/>
-      </Grid>
-      <TextBlock Style="{StaticResource Label}" Text="Codificador" Margin="0,14,0,7"/>
-      <ComboBox x:Name="GpuBox" SelectionChanged="Changed"/>
-      <TextBlock Style="{StaticResource Tip}" Text="Si tu GPU no admite el códec, se intentará H.264. La alternativa por CPU aumenta el consumo. AV1 y HEVC pueden requerir extensiones para su reproducción."/>
-      <Border Background="#23292A" Padding="13,11" Margin="0,16,0,0" CornerRadius="8">
-       <TextBlock x:Name="VideoSummary" TextWrapping="Wrap" Foreground="#C5DCC9" FontSize="13"/>
-      </Border>
-     </StackPanel>
-     <StackPanel x:Name="Disk" Visibility="Collapsed">
-      <TextBlock FontSize="18" FontWeight="SemiBold" Text="Almacenamiento local"/>
-      <TextBlock Style="{StaticResource Tip}" Text="Racha mantiene los vídeos en tu equipo. El límite se aplica a la carpeta seleccionada."/>
-      <DockPanel Margin="0,18">
-       <Button DockPanel.Dock="Right" Content="Cambiar" Click="ChooseFolder" Margin="12,0,0,0"/>
-       <TextBlock Text="{Binding Text,ElementName=FolderLabel}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontWeight="SemiBold"/>
-      </DockPanel>
-      <Border CornerRadius="10" Background="#111316" Padding="15">
+      <Border Style="{StaticResource Group}">
        <StackPanel>
-        <TextBlock x:Name="FreeLabel" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
-        <Grid Margin="0,12,0,12" Height="18" Background="#272B30">
-         <Grid.ColumnDefinitions><ColumnDefinition x:Name="ClipCol"/><ColumnDefinition x:Name="EditCol"/><ColumnDefinition x:Name="OtherCol"/><ColumnDefinition x:Name="FreeCol"/></Grid.ColumnDefinitions>
-         <Border Background="{StaticResource Accent}"/><Border Grid.Column="1" Background="#85C5F6"/><Border Grid.Column="2" Background="#69727F"/>
+        <Grid>
+         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+         <StackPanel Margin="0,0,8,0">
+          <TextBlock Style="{StaticResource Label}" Text="Modo de captura"/>
+          <ComboBox x:Name="ModeBox" SelectionChanged="ModeChanged" AutomationProperties.Name="Modo de captura">
+           <ComboBoxItem>Juegos · Automático</ComboBoxItem><ComboBoxItem>Ventana · Manual</ComboBoxItem><ComboBoxItem>Pantalla · Manual</ComboBoxItem>
+          </ComboBox>
+         </StackPanel>
+         <Grid Grid.Column="1" Margin="8,0,0,0">
+          <CheckBox x:Name="Login" Content="Iniciar con Windows en la bandeja" VerticalAlignment="Center" Margin="0,24,0,0"/>
+          <Grid x:Name="ManualSource" Visibility="Collapsed">
+           <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+           <StackPanel>
+            <TextBlock Style="{StaticResource Label}" Text="Fuente"/>
+            <ComboBox x:Name="SourceBox" SelectionChanged="Changed" AutomationProperties.Name="Fuente de captura"/>
+           </StackPanel>
+           <Button Grid.Column="1" Width="40" Margin="8,0,0,0" Padding="0" Content="&#xE72C;" FontFamily="Segoe Fluent Icons" ToolTip="Actualizar fuentes" AutomationProperties.Name="Actualizar fuentes" VerticalAlignment="Bottom" Click="RefreshSources"/>
+          </Grid>
+         </Grid>
         </Grid>
-        <WrapPanel>
-         <TextBlock x:Name="DiskClip" Foreground="{StaticResource Accent}" Margin="0,0,18,4"/>
-         <TextBlock x:Name="DiskEdit" Foreground="#85C5F6" Margin="0,0,18,4"/>
-         <TextBlock x:Name="DiskOther" Foreground="{StaticResource Pale}"/>
-        </WrapPanel>
+        <TextBlock x:Name="Privacy" Style="{StaticResource Tip}"/>
+        <Grid Margin="0,16,0,0">
+         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+         <StackPanel Margin="0,0,8,0">
+          <TextBlock Style="{StaticResource Label}" Text="Duración del clip"/>
+          <ComboBox x:Name="DurationBox" SelectionChanged="Changed" AutomationProperties.Name="Duración del clip"/>
+         </StackPanel>
+         <StackPanel Grid.Column="1" Margin="8,0,0,0">
+          <TextBlock Style="{StaticResource Label}" Text="Atajo para guardar"/>
+          <Button x:Name="KeyButton" Click="Listen" PreviewKeyDown="KeyPressed" LostKeyboardFocus="StopListen" ToolTip="Pulsa aquí y después una tecla o combinación" Foreground="{StaticResource Lilac}"/>
+         </StackPanel>
+        </Grid>
        </StackPanel>
       </Border>
-      <TextBlock Text="Límite de la biblioteca" Style="{StaticResource Label}" Margin="0,20,0,7"/>
-      <ComboBox x:Name="Quota" SelectionChanged="LimitChange"/>
-      <CheckBox x:Name="Recycle" Content="Enviar los clips más antiguos a la papelera al superar el límite" Margin="0,20,0,4" Click="LimitChange"/>
-      <TextBlock Style="{StaticResource Tip}" Text="Al guardar un clip nuevo, solo se retirarán originales registrados por esta versión. Los recortes, los vídeos externos y el último clip quedan protegidos."/>
-      <CheckBox x:Name="LongOnly" Content="Solo grabaciones de 5 minutos o más" Margin="0,19,0,4"/>
-      <TextBlock Style="{StaticResource Tip}" Text="Si la limpieza está apagada, el límite solo genera un aviso. El espacio físico se recupera al vaciar la papelera de Windows."/>
-     </StackPanel>
-     <StackPanel x:Name="Games" Visibility="Collapsed">
-      <TextBlock Text="Detección de juegos" FontSize="18" FontWeight="SemiBold"/>
-      <TextBlock Style="{StaticResource Tip}" Text="Si falta un juego, añade su ejecutable una vez. Racha lo reconocerá en las próximas partidas. Puedes excluir aplicaciones para que nunca se capturen automáticamente."/>
-      <CheckBox x:Name="ListedBox" Content="Detectar solo los juegos que añada a esta lista" Margin="0,19,0,19"/>
-      <Grid>
-       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-       <ComboBox x:Name="WindowBox" DropDownOpened="ListRunning" ToolTip="Ventanas abiertas"/>
-       <Button Grid.Column="1" Content="Añadir" Click="AddWindow" Margin="8,0"/>
-       <Button Grid.Column="2" Content="Buscar .exe" Click="AddFile"/>
-      </Grid>
-      <TextBlock Text="Juegos añadidos y exclusiones" Margin="1,22,0,9" Style="{StaticResource Label}"/>
-      <Border Background="#111316" CornerRadius="8" MinHeight="130" MaxHeight="230" Padding="9">
+      <Border Style="{StaticResource Group}">
        <Grid>
-        <TextBlock Text="Se reconocerán los juegos compatibles automáticamente." x:Name="NoRules" Style="{StaticResource Secondary}" HorizontalAlignment="Center" TextWrapping="Wrap"/>
-        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="Rules"/></ScrollViewer>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="1.1*"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <StackPanel Margin="0,0,8,0">
+         <TextBlock Style="{StaticResource Label}" Text="Audio principal"/>
+         <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <ComboBox x:Name="AudioBox" SelectionChanged="Changed" AutomationProperties.Name="Audio principal"/>
+          <Button Grid.Column="1" Margin="8,0,0,0" Click="Mix" ToolTip="Volúmenes, fuentes y micrófono" AutomationProperties.Name="Mezclador de audio">
+           <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9D9;" Style="{StaticResource Symbol}" Foreground="{StaticResource Lilac}" Margin="0,0,8,0"/><TextBlock Text="Mezclador"/></StackPanel>
+          </Button>
+         </Grid>
+        </StackPanel>
+        <WrapPanel Grid.Column="1" Margin="12,24,0,0" VerticalAlignment="Center">
+         <CheckBox Content="Micrófono" x:Name="MicBox" Margin="0,4,24,4" Click="SoundChanged"/>
+         <CheckBox Content="Capturar cursor" x:Name="CursorBox" Margin="0,4,0,4"/>
+        </WrapPanel>
        </Grid>
       </Border>
-      <TextBlock Style="{StaticResource Tip}" Text="Elige el .exe del juego, no el del lanzador. Para ver una ventana en la lista, mantenla abierta y sin minimizar."/>
+      <Border Style="{StaticResource Group}">
+       <StackPanel>
+        <Grid>
+         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+         <StackPanel Margin="0,0,8,0">
+          <TextBlock Style="{StaticResource Label}" Text="Búfer de repetición"/>
+          <ComboBox x:Name="BufferBox" SelectionChanged="Changed" AutomationProperties.Name="Búfer de repetición">
+           <ComboBoxItem>Automático</ComboBoxItem><ComboBoxItem>Memoria RAM</ComboBoxItem><ComboBoxItem>Disco local</ComboBoxItem>
+          </ComboBox>
+         </StackPanel>
+         <TextBlock x:Name="BufferTip" Grid.Column="1" Style="{StaticResource Tip}" Margin="8,24,0,0"/>
+        </Grid>
+        <TextBlock Style="{StaticResource Label}" Text="Carpeta de clips" Margin="0,16,0,8"/>
+        <Grid>
+         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+         <Border CornerRadius="10" Background="{StaticResource Bg}" Padding="12,0">
+          <DockPanel>
+           <TextBlock DockPanel.Dock="Left" Style="{StaticResource Symbol}" Text="&#xE8B7;" Foreground="{StaticResource Lilac}" Margin="0,0,12,0"/>
+           <TextBlock x:Name="FolderLabel" Style="{StaticResource Secondary}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+          </DockPanel>
+         </Border>
+         <Button Grid.Column="1" Margin="12,0,0,0" Content="Cambiar" Click="ChooseFolder"/>
+        </Grid>
+       </StackPanel>
+      </Border>
+      <Border Style="{StaticResource SummaryBox}">
+       <DockPanel>
+        <TextBlock DockPanel.Dock="Left" Style="{StaticResource Symbol}" Text="&#xE946;" Foreground="{StaticResource Lilac}"/>
+        <TextBlock x:Name="MemoryInfo" Style="{StaticResource SummaryText}"/>
+       </DockPanel>
+      </Border>
+     </StackPanel>
+
+     <StackPanel x:Name="Video" Visibility="Collapsed">
+      <DockPanel Margin="0,0,0,8">
+       <TextBlock x:Name="ActiveProfile" DockPanel.Dock="Right" FontWeight="SemiBold" Foreground="{StaticResource Lilac}" VerticalAlignment="Center" FontSize="13"/>
+       <TextBlock Text="Perfiles rápidos" FontSize="15" FontWeight="SemiBold"/>
+      </DockPanel>
+      <UniformGrid Columns="4" Margin="-4,0,-4,12" x:Name="Profiles">
+       <Button Click="Quick" Tag="0" Style="{StaticResource Profile}"><StackPanel><TextBlock Text="Ligero" HorizontalAlignment="Center"/><TextBlock Text="360p · 24 FPS" Style="{StaticResource ProfileDetail}"/></StackPanel></Button>
+       <Button Click="Quick" Tag="1" Style="{StaticResource Profile}"><StackPanel><TextBlock Text="Equilibrado" HorizontalAlignment="Center"/><TextBlock Text="720p · 60 FPS" Style="{StaticResource ProfileDetail}"/></StackPanel></Button>
+       <Button Click="Quick" Tag="2" Style="{StaticResource Profile}"><StackPanel><TextBlock Text="Alta calidad" HorizontalAlignment="Center"/><TextBlock Text="1080p · 60 FPS" Style="{StaticResource ProfileDetail}"/></StackPanel></Button>
+       <Button Click="Quick" Tag="3" Style="{StaticResource Profile}"><StackPanel><TextBlock Text="Ultra" HorizontalAlignment="Center"/><TextBlock Text="1440p · 60 FPS" Style="{StaticResource ProfileDetail}"/></StackPanel></Button>
+      </UniformGrid>
+      <Border Style="{StaticResource Group}">
+       <StackPanel>
+        <Grid>
+         <Grid.ColumnDefinitions><ColumnDefinition Width=".9*"/><ColumnDefinition Width=".9*"/><ColumnDefinition Width="1.2*"/></Grid.ColumnDefinitions>
+         <StackPanel Margin="0,0,8,0">
+          <TextBlock Style="{StaticResource Label}" Text="Resolución"/>
+          <ComboBox x:Name="HeightBox" SelectionChanged="Changed" AutomationProperties.Name="Resolución"/>
+         </StackPanel>
+         <StackPanel Grid.Column="1" Margin="8,0">
+          <TextBlock Style="{StaticResource Label}" Text="Fotogramas por segundo"/>
+          <ComboBox x:Name="FpsBox" SelectionChanged="Changed" AutomationProperties.Name="Fotogramas por segundo"/>
+         </StackPanel>
+         <StackPanel Grid.Column="2" Margin="8,0,0,0">
+          <TextBlock Style="{StaticResource Label}" Text="Relación de aspecto"/>
+          <ComboBox x:Name="AspectBox" SelectionChanged="Changed" AutomationProperties.Name="Relación de aspecto">
+           <ComboBoxItem>Original del juego</ComboBoxItem><ComboBoxItem>16:9 · Conservar proporciones</ComboBoxItem><ComboBoxItem>16:9 · Estirar imagen</ComboBoxItem>
+          </ComboBox>
+         </StackPanel>
+        </Grid>
+        <Grid Margin="0,16,0,0">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="144"/><ColumnDefinition/></Grid.ColumnDefinitions>
+         <Grid Width="128" Height="72" HorizontalAlignment="Left">
+          <Border Background="#08090B" Width="128" Height="72" CornerRadius="8" x:Name="AspectFrame"/>
+          <Border Width="96" Height="72" Background="#2A2240" BorderBrush="#A282ED" BorderThickness="1.5" CornerRadius="8" x:Name="AspectImage">
+           <Grid>
+            <Ellipse Width="33" Height="33" Stroke="#D5BFFF" StrokeThickness="1.5" x:Name="AspectCircle"/>
+            <Rectangle Width="44" Height="1" Fill="#C4ABFF" x:Name="AspectCross"/>
+            <Rectangle Width="1" Height="44" Fill="#C4ABFF"/>
+           </Grid>
+          </Border>
+         </Grid>
+         <StackPanel Grid.Column="1" VerticalAlignment="Center">
+          <TextBlock FontWeight="SemiBold" x:Name="AspectTitle"/>
+          <TextBlock Style="{StaticResource Tip}" x:Name="AspectInfo"/>
+         </StackPanel>
+        </Grid>
+       </StackPanel>
+      </Border>
+      <Border Style="{StaticResource Group}">
+       <StackPanel>
+        <Grid>
+         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+         <StackPanel Margin="0,0,8,0">
+          <TextBlock Style="{StaticResource Label}" Text="Calidad de imagen"/>
+          <ComboBox x:Name="QualityBox" SelectionChanged="Changed" AutomationProperties.Name="Calidad de imagen" ToolTip="Un CQ bajo conserva más detalle y suele generar archivos más grandes."/>
+         </StackPanel>
+         <StackPanel Grid.Column="1" Margin="8,0">
+          <TextBlock Style="{StaticResource Label}" Text="Bitrate máximo"/>
+          <ComboBox x:Name="RateBox" SelectionChanged="Changed" AutomationProperties.Name="Bitrate máximo"/>
+         </StackPanel>
+         <StackPanel Grid.Column="2" Margin="8,0,0,0">
+          <TextBlock Style="{StaticResource Label}" Text="Códec preferido"/>
+          <ComboBox x:Name="CodecBox" SelectionChanged="Changed" AutomationProperties.Name="Códec preferido"/>
+         </StackPanel>
+        </Grid>
+        <Grid Margin="0,16,0,0">
+         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+         <StackPanel Margin="0,0,8,0">
+          <TextBlock Style="{StaticResource Label}" Text="Codificador"/>
+          <ComboBox x:Name="GpuBox" SelectionChanged="Changed" AutomationProperties.Name="Codificador"/>
+         </StackPanel>
+         <StackPanel Grid.Column="1" Margin="8,0,0,0">
+          <TextBlock Style="{StaticResource Label}" Text="Perfil del codificador"/>
+          <ComboBox x:Name="PresetBox" SelectionChanged="Changed" AutomationProperties.Name="Perfil del codificador">
+           <ComboBoxItem>P4 · Menor carga</ComboBoxItem><ComboBoxItem>P5 · Priorizar calidad</ComboBoxItem>
+          </ComboBox>
+         </StackPanel>
+        </Grid>
+        <TextBlock x:Name="CodecTip" Style="{StaticResource Tip}"/>
+       </StackPanel>
+      </Border>
+      <Border Style="{StaticResource SummaryBox}">
+       <DockPanel>
+        <TextBlock DockPanel.Dock="Left" Style="{StaticResource Symbol}" Text="&#xE8B2;" Foreground="{StaticResource Lilac}"/>
+        <TextBlock x:Name="VideoSummary" Style="{StaticResource SummaryText}"/>
+       </DockPanel>
+      </Border>
+     </StackPanel>
+
+     <StackPanel x:Name="Disk" Visibility="Collapsed">
+      <Border Style="{StaticResource Group}">
+       <StackPanel>
+        <TextBlock FontSize="16" FontWeight="SemiBold" Text="Almacenamiento local"/>
+        <DockPanel Margin="0,12">
+         <Button DockPanel.Dock="Right" Content="Cambiar" Click="ChooseFolder" Margin="12,0,0,0"/>
+         <TextBlock DockPanel.Dock="Left" Text="&#xE8B7;" Style="{StaticResource Symbol}" Foreground="{StaticResource Lilac}" Margin="0,0,12,0"/>
+         <TextBlock Text="{Binding Text,ElementName=FolderLabel}" ToolTip="{Binding Text, ElementName=FolderLabel}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+        </DockPanel>
+        <Border Background="{StaticResource Bg}" CornerRadius="10" Padding="16">
+         <StackPanel>
+          <TextBlock x:Name="FreeLabel" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" Text="Consultando la unidad…"/>
+          <Grid Margin="0,12" Height="12" Background="#292B35">
+           <Grid.ColumnDefinitions><ColumnDefinition x:Name="ClipCol"/><ColumnDefinition x:Name="EditCol"/><ColumnDefinition x:Name="OtherCol"/><ColumnDefinition x:Name="FreeCol"/></Grid.ColumnDefinitions>
+           <Border Background="{StaticResource Accent}"/><Border Grid.Column="1" Background="#87BDF4"/><Border Grid.Column="2" Background="#626578"/>
+          </Grid>
+          <WrapPanel>
+           <TextBlock x:Name="DiskClip" Foreground="{StaticResource Lilac}" Margin="0,0,20,0" FontSize="13"/>
+           <TextBlock x:Name="DiskEdit" Foreground="#A1CDFF" Margin="0,0,20,0" FontSize="13"/>
+           <TextBlock x:Name="DiskOther" Foreground="{StaticResource Pale}" FontSize="13"/>
+          </WrapPanel>
+         </StackPanel>
+        </Border>
+       </StackPanel>
+      </Border>
+      <Border Style="{StaticResource Group}">
+       <StackPanel>
+        <TextBlock Text="Límite de la biblioteca" Style="{StaticResource Label}"/>
+        <ComboBox x:Name="Quota" SelectionChanged="LimitChange" AutomationProperties.Name="Límite de la biblioteca"/>
+        <TextBlock Style="{StaticResource Tip}" Text="El límite se aplica a la carpeta elegida. Sin limpieza automática, Racha solo te avisará al superarlo."/>
+        <Border Background="{StaticResource Line}" Height="1" Margin="0,20"/>
+        <CheckBox x:Name="Recycle" Content="Enviar los clips más antiguos a la papelera al superar el límite" Click="LimitChange"/>
+        <TextBlock Style="{StaticResource Tip}" Text="Solo se retiran originales registrados por Racha. Se conservan el clip más reciente, los recortes y los vídeos externos."/>
+        <CheckBox x:Name="LongOnly" Content="Limitar la limpieza a grabaciones de 5 minutos o más" Margin="0,20,0,0"/>
+       </StackPanel>
+      </Border>
+      <Border Style="{StaticResource SummaryBox}">
+       <DockPanel>
+        <TextBlock DockPanel.Dock="Left" Style="{StaticResource Symbol}" Text="&#xE946;" Foreground="{StaticResource Lilac}"/>
+        <TextBlock Style="{StaticResource SummaryText}" Text="El espacio del disco se recupera al vaciar la papelera de Windows."/>
+       </DockPanel>
+      </Border>
+     </StackPanel>
+
+     <StackPanel x:Name="Games" Visibility="Collapsed">
+      <Border Style="{StaticResource Group}">
+       <StackPanel>
+        <TextBlock Text="Detección automática" FontSize="16" FontWeight="SemiBold"/>
+        <TextBlock Style="{StaticResource Tip}" Text="Racha detecta los juegos compatibles al abrirlos. Si falta uno, añade el ejecutable del juego. Puedes excluir aplicaciones en la lista inferior."/>
+        <CheckBox x:Name="ListedBox" Content="Detectar solo los juegos de mi lista" Margin="0,16,0,0" Click="RefreshRules"/>
+        <Border Background="{StaticResource Line}" Height="1" Margin="0,20"/>
+        <TextBlock Text="Añadir un juego" Style="{StaticResource Label}"/>
+        <Grid>
+         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+         <ComboBox x:Name="WindowBox" DropDownOpened="ListRunning" ToolTip="Ventanas abiertas" AutomationProperties.Name="Ventanas abiertas" DisplayMemberPath="Label"/>
+         <TextBlock Text="Selecciona una ventana abierta" IsHitTestVisible="False" Margin="12,0,36,0" TextTrimming="CharacterEllipsis">
+          <TextBlock.Style>
+           <Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Style.Triggers><DataTrigger Binding="{Binding SelectedIndex, ElementName=WindowBox}" Value="-1"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+           </Style>
+          </TextBlock.Style>
+         </TextBlock>
+         <Button Grid.Column="1" Content="Añadir" Click="AddWindow" Margin="8,0"/>
+         <Button Grid.Column="2" Content="Buscar .exe" Click="AddFile"/>
+        </Grid>
+        <TextBlock Style="{StaticResource Tip}" Text="Para que aparezca en la lista, mantén la ventana abierta y sin minimizar."/>
+       </StackPanel>
+      </Border>
+      <Border Style="{StaticResource Group}">
+       <StackPanel>
+        <DockPanel Margin="0,0,0,12">
+         <TextBlock DockPanel.Dock="Right" x:Name="RuleCount" Style="{StaticResource Secondary}"/>
+         <TextBlock Text="Juegos y exclusiones" FontSize="15" FontWeight="SemiBold"/>
+        </DockPanel>
+        <Border Background="{StaticResource Bg}" CornerRadius="10" MinHeight="128" MaxHeight="240" Padding="12">
+         <Grid>
+          <TextBlock x:Name="NoRules" Style="{StaticResource Secondary}" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"/>
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="Rules"/></ScrollViewer>
+         </Grid>
+        </Border>
+       </StackPanel>
+      </Border>
      </StackPanel>
     </Grid>
    </ScrollViewer>

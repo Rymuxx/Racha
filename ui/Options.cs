@@ -126,6 +126,8 @@ internal record Prefs
     public bool Cursor {get;set;}
     public string Mode {get;set;} = "auto";
     public int Schema {get;set;}
+    [System.Text.Json.Serialization.JsonExtensionData]
+    public Dictionary<string,JsonElement>? Extra {get;set;}
     public bool OnlyListed {get;set;}
     public string[] Included {get;set;} = [];
     public string[] Excluded {get;set;} = [];
@@ -139,7 +141,7 @@ internal record Prefs
     public int MaxMbps {get;set;}
     public string FormatName() => Codec switch { "av1"=>"AV1", "hevc"=>"HEVC", _=>"H.264" };
     public static readonly int[] Rates=[24,30,48,60,90,120,144], Qualities=[14,16,18,20,23],
-        Heights=[0,720,900,1080,1440,2160,360,480], Bitrates=[0,8,10,12,15,20,25,30,35,40,45,50,60,70,80,90,100];
+        Heights=[0,360,480,720,900,1080,1440,2160], Bitrates=[0,8,10,12,15,20,25,30,35,40,45,50,60,70,80,90,100];
     public static readonly string[] Codecs=["h264","hevc","av1"];
 
     public Prefs Session(Source s)
@@ -183,9 +185,7 @@ internal record Prefs
 
     public void Save()
     {
-        string temp = Paths.Preferences + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented=true }));
-        File.Move(temp,Paths.Preferences,true);
+        Profiles.Write("ajustes.json",this);
     }
     public static string Size(double bytes) => bytes>=1073741824 ? $"{bytes/1073741824:0.##} GB" : $"{bytes/1048576:0.#} MB";
 }

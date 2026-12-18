@@ -20,3 +20,7 @@ ajustes.json
 actualizaciones.json
 biblioteca.json
 guardados.json
+vista.json
+marcas.json
+*.bak
+*.anterior

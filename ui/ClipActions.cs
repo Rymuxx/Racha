@@ -5,7 +5,9 @@ public partial class MainWindow
     FileInfo? currentFile;
     void UpdateClipTitle(FileInfo f)
     {
-        ClipName.Text=ClipLibrary.Game(f)+"   ·   "+DisplayName(f);
+        var title=Marks.Get(f).Title;
+        ClipName.Text=ClipLibrary.Game(f)+"   ·   "+(title.Length>0?title:DisplayName(f));
+        UpdateFavorite(f);
         ClipName.ToolTip=f.Name;
         ClipBytes.Text=FileSize(f.Length);
         ClipBytes.ToolTip=$"{f.Length:N0} bytes";
@@ -17,23 +19,23 @@ public partial class MainWindow
     }
     async void TagEditor(object sender,RoutedEventArgs e){if(currentFile!=null)await AssignGame(currentFile);}
     async void DeleteEditor(object sender,RoutedEventArgs e){if(currentFile!=null)await RemoveClip(currentFile);}
-    bool ClipQuestion(FileInfo file,bool remove,out string game)
+    bool ClipQuestion(FileInfo file,bool remove,out string game,bool naming=false)
     {
         game=ClipLibrary.Game(file);
         var win=new Window{Owner=this,Style=(Style)FindResource("Frame"),Width=460,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner,
-            ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,Title=remove?"Eliminar clip":"Asignar juego"};
+            ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,Title=remove?"Eliminar clip":naming?"Editar título":"Asignar juego"};
         win.SourceInitialized+=(_,_)=>Native.Rounded(win);
         var body=new StackPanel();
         win.Content=new Border{Child=body,Padding=new Thickness(25),BorderThickness=new Thickness(1),BorderBrush=(Brush)FindResource("Line"),CornerRadius=new CornerRadius(8)};
-        body.Children.Add(new TextBlock{Text=remove?"¿Mover el clip a la papelera?":"Asignar juego",FontWeight=FontWeights.SemiBold,FontSize=21});
+        body.Children.Add(new TextBlock{Text=remove?"¿Mover el clip a la papelera?":naming?"Editar título":"Asignar juego",FontWeight=FontWeights.SemiBold,FontSize=21});
         body.Children.Add(new TextBlock{Text=file.Name+"   ·   "+FileSize(file.Length),Margin=new Thickness(0,13,0,12),Style=(Style)FindResource("Secondary"),TextWrapping=TextWrapping.Wrap});
-        var input=new TextBox{Text=game==ClipLibrary.Unknown?"":game,Height=38,VerticalContentAlignment=VerticalAlignment.Center,MaxLength=72,
+        var input=new TextBox{Text=naming?Marks.Get(file).Title:game==ClipLibrary.Unknown?"":game,Height=38,VerticalContentAlignment=VerticalAlignment.Center,MaxLength=72,
             Padding=new Thickness(8,0,8,0),CaretBrush=Brushes.White,Foreground=Brushes.White,Background=(Brush)FindResource("Panel"),BorderBrush=(Brush)FindResource("Line")};
         var list=new ComboBox{Margin=new Thickness(0,8,0,0),ItemsSource=libraryFiles.Select(e=>e.Game).Append(ClipLibrary.Unknown).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n=>n).ToList()};
         if(!remove){
             body.Children.Add(input);
             list.SelectionChanged+=(_,_)=>input.Text=list.SelectedItem as string??"";
-            if(list.Items.Count>1){
+            if(!naming && list.Items.Count>1){
                 body.Children.Add(new TextBlock{Text="O elige uno de la biblioteca",Style=(Style)FindResource("Secondary"),Margin=new Thickness(0,10,0,0)});
                 body.Children.Add(list);
             }
@@ -46,7 +48,7 @@ public partial class MainWindow
         ok.Click+=(_,_)=>win.DialogResult=true;
         controls.Children.Add(cancel);controls.Children.Add(ok);body.Children.Add(controls);
         var confirmed=win.ShowDialog()==true;
-        game=ClipLibrary.Normalize(input.Text);
+        game=naming?input.Text.Trim():ClipLibrary.Normalize(input.Text);
         return confirmed;
     }
     async Task AssignGame(FileInfo file)
@@ -99,7 +101,7 @@ internal static class Trash
                     throw new IOException("El clip ha cambiado o la unidad no admite esta operación.");
                 Recycle(now.FullName);
                 if(File.Exists(now.FullName))throw new IOException("Windows no pudo reciclar este archivo.");
-                try{ClipLibrary.Forget(f);Storage.Drop(f.FullName);File.Delete(Path.Combine(Paths.Cache,key));}catch(Exception){}
+                try{ClipLibrary.Forget(f);Marks.Set(f,new Mark());Storage.Drop(f.FullName);File.Delete(Path.Combine(Paths.Cache,key));}catch(Exception){}
                 done.SetResult();
             }catch(Exception e){done.SetException(e);}
         }){IsBackground=true,Name="Racha · Papelera"};

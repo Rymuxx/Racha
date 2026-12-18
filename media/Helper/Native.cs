@@ -146,6 +146,7 @@ internal static unsafe class Native
     [DllImport(Codec)] internal static extern int avcodec_open2(nint ctx, nint decoder, nint options);
     [DllImport(Codec)] internal static extern int avcodec_send_packet(nint ctx, Packet* packet);
     [DllImport(Codec)] internal static extern int avcodec_receive_frame(nint ctx, Frame* frame);
+    [DllImport(Codec)] internal static extern void avcodec_flush_buffers(nint ctx);
     [DllImport(Codec)] internal static extern void avcodec_free_context(nint* ctx);
     [DllImport(Scale)] private static extern uint swscale_version();
     [DllImport(Scale)] internal static extern nint sws_getContext(int w, int h, int fmt, int width, int height, int format, int flags, nint srcF, nint dstF, nint param);

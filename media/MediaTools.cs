@@ -15,6 +15,23 @@ internal static class MediaTools
     private static readonly SemaphoreSlim Thumbnails = new(1, 1);
     public static Task<double> DurationAsync(string path) => Task.Run(() => Mp4Timing.Read(path));
 
+    // Una sola tira JPEG por apertura. Viaja por la salida estándar del auxiliar,
+    // sin crear archivos en la biblioteca, en la carpeta temporal ni en la caché.
+    public static async Task<byte[]> TimelineAsync(string path, int count, CancellationToken token)
+    {
+        if (count is < 1 or > 14) throw new ArgumentOutOfRangeException(nameof(count));
+        path = Path.GetFullPath(path);
+        await Thumbnails.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            using var sheet = new MemoryStream();
+            await RunAsync(["strip", path, count.ToString(CultureInfo.InvariantCulture)], token, sheet).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            return sheet.ToArray();
+        }
+        finally { Thumbnails.Release(); }
+    }
+
     public static async Task ThumbnailAsync(string path, string destinationJpg, CancellationToken token)
     {
         path = Path.GetFullPath(path);
@@ -75,7 +92,7 @@ internal static class MediaTools
     private static string TempName(string folder) => Path.Combine(folder, $".racha-{Guid.NewGuid():N}.part");
     private static void RemoveTemp(string temp) { try { File.Delete(temp); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
 
-    private static async Task RunAsync(string[] args, CancellationToken token)
+    private static async Task RunAsync(string[] args, CancellationToken token, Stream? output = null)
     {
         token.ThrowIfCancellationRequested();
         string exe = Path.Combine(Paths.Components, "Racha.Media.exe");
@@ -85,18 +102,25 @@ internal static class MediaTools
         {
             WorkingDirectory = Path.GetDirectoryName(exe)!,
             UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardError = true, StandardErrorEncoding = Encoding.UTF8
+            RedirectStandardError = true, StandardErrorEncoding = Encoding.UTF8,
+            RedirectStandardOutput = output != null
         };
         foreach (string value in args) start.ArgumentList.Add(value);
         using var child = Process.Start(start) ?? throw new IOException("No se pudo iniciar el lector de clips.");
         Task<string> errors = child.StandardError.ReadToEndAsync();
+        Task copy = output == null ? Task.CompletedTask : child.StandardOutput.BaseStream.CopyToAsync(output);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-        timeout.CancelAfter(TimeSpan.FromSeconds(args[0] == "thumb" ? 25 : 600));
-        try { await child.WaitForExitAsync(timeout.Token).ConfigureAwait(false); }
+        timeout.CancelAfter(TimeSpan.FromSeconds(args[0] == "trim" ? 600 : 25));
+        try
+        {
+            await child.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+            await copy.ConfigureAwait(false);
+        }
         catch (OperationCanceledException)
         {
             try { if (!child.HasExited) child.Kill(); } catch (InvalidOperationException) { }
             await child.WaitForExitAsync().ConfigureAwait(false);
+            try { await copy.ConfigureAwait(false); } catch (IOException) { }
             token.ThrowIfCancellationRequested();
             throw new TimeoutException("Se agotó el tiempo de procesamiento del clip.");
         }

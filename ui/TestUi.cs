@@ -40,6 +40,30 @@ public partial class MainWindow
         try {
             await Task.Delay(350);
             await imageTask;
+            if(File.Exists(Path.Combine(Paths.Root,"solo-lectura"))){
+                if(libraryFiles.Count==0)throw new IOException("No hay clips para la prueba.");
+                foreach(var entry in libraryFiles){
+                    var f=entry.File;
+                    if(!File.Exists(Path.Combine(Paths.Cache,CacheName(f))))throw new IOException("Falta miniatura.");
+                    await Edit(f);
+                    Player.IsMuted=true;
+                    for(int i=0;i<60 && !playable;i++)await Task.Delay(100);
+                    if(!playable)throw new IOException("Fallo al abrir.");
+                    SwitchPlayback();await Task.Delay(950);Pause();
+                    if(Player.Position.TotalSeconds<=0)throw new IOException("No avanzó el vídeo.");
+                    CheckPreview("Lectura");
+                    File.AppendAllText(Path.Combine(Paths.Root,"play.txt"),$"Vista verificada, duración {TimeBar.Total:0.00} s, posición {Player.Position.TotalSeconds:0.00} s.\\n".Replace("\\n",Environment.NewLine));
+                    CloseVideo();
+                }
+                File.WriteAllText(Path.Combine(Paths.Root,"ok.txt"),$"{libraryFiles.Count} originales y miniaturas verificados. Duración {prefs.Seconds} s. Tecla {prefs.HotkeyText()}. CQ {prefs.Cq}.");
+                Close();return;
+            }
+            if(File.Exists(Path.Combine(Paths.Root,"portada"))){
+                Width=1280;Height=646;await Task.Delay(180);
+                Picture(this,"biblioteca");
+                Go(1);await imageTask;await Task.Delay(210);Picture(this,"mis-clips");
+                Close();return;
+            }
             Picture(this,"biblioteca");
             bool extended=File.Exists(Path.Combine(Paths.Root,"ampliada"));
             if(extended){
@@ -48,11 +72,26 @@ public partial class MainWindow
                 var updates=CreateUpdatesWindow();
                 updates.ShowActivated=false;updates.Show();await Task.Delay(130);Picture(updates,"actualizar");updates.Close();
                 if(libraryFiles.Count<2)throw new Exception("Faltan clips de prueba.");
+                Go(1);
+                ChangeFavorite(libraryFiles[0].File);
+                Go(2);
+                if(pageFiles.Count!=1 || !Marks.Get(pageFiles[0]).Favorite)throw new Exception("Error en favoritos.");
+                ChangeFavorite(pageFiles[0]);
+                await Task.Delay(210);Picture(this,"favoritos");
+                Go(1);
+                Search.Text="prueba-sin-coincidencias-34";
+                await Task.Delay(280);
+                if(pageFiles.Count!=0 || !Empty.IsVisible)throw new Exception("Error en el buscador.");
+                Search.Clear();await Task.Delay(280);
+                Width=790;Height=495;await Task.Delay(200);Picture(this,"lista-compacta");
+                Width=1248;Height=820;await Task.Delay(200);
+                if(File.Exists(Path.Combine(Paths.Root,"papelera"))){
                 var victim=Path.Combine(Paths.DefaultFolder,"papelera-test-"+Guid.NewGuid().ToString("N")+".mp4");
                 File.WriteAllBytes(victim,new byte[2048]);
                 var info=new FileInfo(victim);
                 await Trash.One(info,Paths.DefaultFolder);
                 if(File.Exists(victim))throw new Exception("Error de papelera.");
+                }
                 ClipOrder.SelectedIndex=3;
                 if(pageFiles[0].Length!=libraryFiles.Max(f=>f.File.Length))throw new Exception("Error de orden.");
                 ClipOrder.SelectedIndex=5;
@@ -154,6 +193,15 @@ public partial class MainWindow
                 Picture(this,"editor");
                 if(extended){
                     CheckPreview("Normal");
+                    if(Player.AudioCount>1){
+                        AudioTracks.SelectedIndex=1;await Task.Delay(120);
+                        if(listenTrack!=1)throw new Exception("No cambió la pista de audio.");
+                        AudioTracks.SelectedIndex=0;
+                    }
+                    SuspendEditor();
+                    if(playing||playable||!sleeping||stripStop!=null)throw new Exception("Reproductor activo en segundo plano.");
+                    ResumeEditor();
+                    await Task.Delay(750);
                     Width=790;Height=495;await Task.Delay(220);CheckPreview("Compacto");Picture(this,"compacto");
                     Width=1380;Height=800;await Task.Delay(220);CheckPreview("Horizontal");
                     if(File.Exists(Path.Combine(Paths.Root,"maximizar"))){

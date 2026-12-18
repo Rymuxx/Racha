@@ -48,7 +48,7 @@ internal static class Storage
         int n=0;
         foreach(var f in files.OrderBy(f=>f.LastWriteTimeUtc)){
             if(sum<=limit || cancel())break;
-            if(f.FullName.Equals(latest,StringComparison.OrdinalIgnoreCase) || !owned.TryGetValue(f.FullName,out var r) ||
+            if(Marks.Get(f).Favorite || f.FullName.Equals(latest,StringComparison.OrdinalIgnoreCase) || !owned.TryGetValue(f.FullName,out var r) ||
                 !Regex.IsMatch(f.Name,@"^Racha \d{4}-\d\d-\d\d \d\d-\d\d-\d\d [a-fA-F0-9]{8}\.mp4$") ||
                 f.Length!=r.Length || f.LastWriteTimeUtc.Ticks!=r.Time)continue;
             if(p.OnlyLong && await MediaTools.DurationAsync(f.FullName)<299.9)continue;

@@ -60,7 +60,9 @@ public partial class MainWindow : Window
             MaxButton.Content=WindowState==WindowState.Maximized?"\uE923":"\uE922";
             if(WindowState==WindowState.Minimized)
             {
-                if (playing) Pause();
+                StopPeek();
+                SuspendEditor();
+                searchDelay.Stop();
                 gallerySuspended=true;
                 needReload=true;
                 loadImages?.Cancel();
@@ -70,6 +72,7 @@ public partial class MainWindow : Window
             else if(gallerySuspended)
             {
                 gallerySuspended=false;
+                ResumeEditor();
                 if (needReload && Library.IsVisible) _=RefreshClips();
             }
         };
@@ -130,7 +133,7 @@ public partial class MainWindow : Window
     {
         if (Paths.Probe!=null) File.AppendAllText(Path.Combine(Paths.Root,"notices.txt"),msg+Environment.NewLine);
         ToastLabel.Text=msg;
-        ToastLabel.Foreground=BrushOf(warning?"#FFB99E":"#E7F5DE");
+        ToastLabel.Foreground=BrushOf(warning?"#FFB99E":"#E9E4FF");
         Toast.Visibility=Visibility.Visible;
         timer.Stop();
         timer.Interval=TimeSpan.FromSeconds(warning?9:4);
@@ -141,11 +144,12 @@ public partial class MainWindow : Window
 
     void ShowState()
     {
-        SyncMixer(); bool on=state!=Phase.Off;
+        SyncMixer();
+        bool on=state!=Phase.Off;
         bool ready=state is Phase.Ready or Phase.Saving;
         var active=session??prefs;
         bool watch=Auto&&!paused;
-        StateLED.Fill=BrushOf(ready && !closedGame && !suspended?"#C1F87A":on?"#FADA91":watch?"#81D5F6":"#969DA9");
+        StateLED.Fill=BrushOf(ready && !closedGame && !suspended?"#54D6B0":on?"#FADA91":watch?"#B89BFF":"#969DA9");
         StateTitle.Text=state switch
         { Phase.Starting=>"Iniciando captura…",Phase.Ready or Phase.Saving=>closedGame?"Última jugada disponible":suspended?"Juego en pausa":"Capturando",Phase.Stopping=>"Deteniendo…",_=>watch?"Esperando un juego":Auto?"Detección en pausa":"Captura manual" };
         string sound=active.SystemAudio?"Sistema":active.GameAudio?"Juego":active.Mic?"Micrófono":"Sin audio";
@@ -167,9 +171,7 @@ public partial class MainWindow : Window
         StopButton.Content=Auto?"\uE769":"\uE71A";
         StopButton.ToolTip=Auto?"Pausar detección y vaciar el búfer":"Detener la captura y vaciar el búfer";
         OptionsButton.IsEnabled=state is Phase.Off or Phase.Ready;
-        Hint.Text=ready?$"Pulsa {KeyLabel} mientras juegas para guardar los últimos {prefs.LengthText()}.":
-            watch?$"Abre un juego y pulsa {KeyLabel} para guardar los últimos {prefs.LengthText()}.":
-            Auto?"La captura se reanudará cuando vuelvas a activar la detección.":$"Inicia la grabación y pulsa {KeyLabel} para guardar los últimos {prefs.LengthText()}.";
+        UpdateEmpty();
         if (tray.Visible)
         {
             string brief=ready && !suspended && !closedGame?$"Racha · {active.Label} · {prefs.LengthText()} · {KeyLabel}":"Racha · "+StateTitle.Text;
@@ -232,6 +234,10 @@ public partial class MainWindow : Window
     {
         HideToast();
         if(exiting || state!=Phase.Off || (Auto && automatic==null))return;
+        StopPeek();
+        CancelStrip();
+        if(!imageTask.IsCompleted){loadImages?.Cancel();needReload=true;}
+        if(!IsActive)SuspendEditor();
         target=automatic;
         closedGame=false;
         state=Phase.Starting;
@@ -351,6 +357,10 @@ public partial class MainWindow : Window
             ShowState();
             done?.TrySetResult();
             SessionEnded(expected);
+            if(!exiting && IsActive && !settingsOpen && IsVisible){
+                if(needReload && Library.IsVisible)_=RefreshClips();
+                else if(editorPath!=null && !sleeping)LoadStrip();
+            }
         }
     }
 
@@ -378,7 +388,10 @@ public partial class MainWindow : Window
         if (permitExit) return;
         e.Cancel=true;
         if (exiting) return;
+        if(editorPath!=null)SavePlayback();
         exiting=true;
+        StopPeek();
+        searchDelay.Stop();
         StopWatching();
         StopUpdates();
         loadImages?.Cancel();

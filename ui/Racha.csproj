@@ -17,6 +17,7 @@
  </PropertyGroup>
  <ItemGroup>
   <Resource Include="racha.ico"/>
+  <Resource Include="Fonts\*.ttf"/>
   <Compile Include="..\media\MediaTools.cs" Link="MediaTools.cs"/>
   <Compile Include="..\media\Preview.cs" Link="Preview.cs"/>
   <Compile Remove="TestUi.cs" Condition="'$(QA)'!='true'"/>

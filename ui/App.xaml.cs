@@ -58,6 +58,7 @@ public partial class App : Application
             a.Handled = true;
         };
         if(Paths.Probe==null && !Dependencies.Check()){Shutdown(1);return;}
+        Profiles.BeforeVersion(typeof(App).Assembly.GetName().Version!);
         Paths.Prepare();
         var appWindow=new MainWindow();
         MainWindow=appWindow;

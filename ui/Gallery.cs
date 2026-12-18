@@ -31,18 +31,14 @@ public partial class MainWindow
     {
         filling=true;
         ClipOrder.ItemsSource=new[]{"Por juego","Más recientes","Más antiguos","Mayor tamaño","Menor tamaño","Por fecha y juego"};
-        ClipOrder.SelectedIndex=0;
+        ClipOrder.SelectedIndex=Math.Clamp(view.Order,0,5);
         filling=false;
         Gallery.SizeChanged+=(_,e)=>{if(e.WidthChanged) ResizeTiles();};
-        SizeChanged+=(_,e)=>{
-            FolderCaption.Visibility=e.NewSize.Width<922?Visibility.Collapsed:Visibility.Visible;
-            EmptyArt.Visibility=e.NewSize.Height<525?Visibility.Collapsed:Visibility.Visible;
-            GameFilter.Width=Math.Clamp(e.NewSize.Width-650,130,220);
-        };
+        InitNavigation();
     }
     void ResizeTiles()
     {
-        int n=Math.Clamp((int)(Gallery.ActualWidth/300),2,6);
+        int n=Math.Clamp((int)(Gallery.ActualWidth/284),2,6);
         foreach(var grid in Gallery.Children.OfType<UniformGrid>())
             if(grid.Columns!=n)grid.Columns=n;
     }
@@ -53,6 +49,7 @@ public partial class MainWindow
     {
         if(filling || !booted || exiting)return;
         page=0;
+        if(sender==ClipOrder){view.Order=ClipOrder.SelectedIndex;SaveView();}
         DrawGallery();
     }
     CancellationToken CancelImages()
@@ -115,18 +112,26 @@ public partial class MainWindow
     void DrawGallery()
     {
         if(exiting || editorPath!=null || WindowState==WindowState.Minimized){needReload=true;return;}
+        StopPeek();
         var token=CancelImages();
-        string? selected=(GameFilter.SelectedItem as Filter)?.Name;
+        bool home=section==0;
+        string? selected=home?null:(GameFilter.SelectedItem as Filter)?.Name;
         GameFilter.ToolTip=selected??"Filtrar por juego";
-        var filtered=selected==null?libraryFiles:libraryFiles.Where(e=>string.Equals(selected,e.Game,StringComparison.OrdinalIgnoreCase)).ToList();
-        bool byDate=ClipOrder.SelectedIndex==5,grouped=ClipOrder.SelectedIndex==0 || byDate;
+        string term=home?"":Search.Text.Trim();
+        bool Match(Entry f) => (section!=2 || Marks.Get(f.File).Favorite)
+            && (selected==null || string.Equals(selected,f.Game,StringComparison.OrdinalIgnoreCase))
+            && (term.Length==0 || f.Game.Contains(term,StringComparison.CurrentCultureIgnoreCase)
+                || f.File.Name.Contains(term,StringComparison.CurrentCultureIgnoreCase) || Marks.Get(f.File).Title.Contains(term,StringComparison.CurrentCultureIgnoreCase));
+        var filtered=home?libraryFiles:libraryFiles.Where(Match).ToList();
+        int order=home?1:ClipOrder.SelectedIndex;
+        bool byDate=order==5,grouped=order==0 || byDate;
         string GroupName(Entry e){
             if(!byDate)return e.Game;
             var day=e.File.LastWriteTime.Date;
             string date=day==DateTime.Today?"Hoy":day==DateTime.Today.AddDays(-1)?"Ayer":day.ToString("d MMMM yyyy");
             return date+"    ·    "+e.Game;
         }
-        var ordered=ClipOrder.SelectedIndex switch{
+        var ordered=order switch{
             5=>filtered.OrderByDescending(e=>e.File.LastWriteTime.Date).ThenBy(e=>e.Game,StringComparer.CurrentCultureIgnoreCase).ThenByDescending(e=>e.File.LastWriteTimeUtc),
             0=>filtered.OrderBy(e=>e.Game==ClipLibrary.Unknown).ThenBy(e=>e.Game,StringComparer.CurrentCultureIgnoreCase).ThenByDescending(e=>e.File.LastWriteTimeUtc),
             2=>filtered.OrderBy(e=>e.File.LastWriteTimeUtc),
@@ -134,19 +139,23 @@ public partial class MainWindow
             4=>filtered.OrderBy(e=>e.File.Length),
             _=>filtered.OrderByDescending(e=>e.File.LastWriteTimeUtc)
         };
-        int count=filtered.Count,pages=(count+PerPage-1)/PerPage;
+        int count=filtered.Count,pages=home?1:(count+PerPage-1)/PerPage;
         page=Math.Clamp(page,0,Math.Max(0,pages-1));
         PrevBtn.Visibility=NextBtn.Visibility=pages>1?Visibility.Visible:Visibility.Collapsed;
         PrevBtn.IsEnabled=page>0;NextBtn.IsEnabled=page<pages-1;
         PageNumber.Text=pages>1?$"{page+1} / {pages}":"";
         var sum=FileSize(filtered.Sum(e=>e.File.Length));
         CountLabel.Text=count.ToString("N0");
-        CountLabel.ToolTip=selected??"Todos los clips";
-        SpaceInfo.Text=(count==0?"":sum+(selected==null?" en clips":" del juego"))+(freeSpace.HasValue?(count==0?"":"   ·   ")+FileSize(freeSpace.Value)+" libres":"");
-        SpaceInfo.ToolTip=prefs.Folder;
-        Empty.Visibility=count==0?Visibility.Visible:Visibility.Collapsed;
+        var usage=libraryFiles.Sum(e=>e.File.Length);
+        SpaceInfo.Text=FileSize(usage)+" en clips"+(freeSpace.HasValue?"\n"+FileSize(freeSpace.Value)+" libres":"");
+        SpaceBar.ScaleX=Math.Clamp(usage/Math.Max(1d,prefs.LimitGiB>0?prefs.LimitGiB*1073741824d:usage+(freeSpace??0L)),0,1);
+        DriveCard.ToolTip=SpaceInfo.Text+"\n"+prefs.Folder+"\nGestionar almacenamiento";
+        FilterSpace.Text=(count==1?"1 clip":$"{count} clips")+"   ·   "+sum;
+        CountLabel.ToolTip=sum+" en esta vista";
+        Empty.Visibility=ShowIf(count==0);
+        UpdateEmpty();
         Gallery.Children.Clear(); Scroller.ScrollToTop();
-        var chunk=ordered.ThenBy(e=>e.File.Name).Skip(page*PerPage).Take(PerPage).ToList();
+        var chunk=ordered.ThenBy(e=>e.File.Name).Skip(page*PerPage).Take(home?6:PerPage).ToList();
         pageFiles=chunk.Select(e=>e.File).ToList();
         List<Card> items=[];
         var totals=grouped?filtered.GroupBy(GroupName,StringComparer.OrdinalIgnoreCase)
@@ -154,8 +163,8 @@ public partial class MainWindow
         foreach(var g in chunk.GroupBy(e=>grouped?GroupName(e):"",StringComparer.OrdinalIgnoreCase)){
             if(grouped){
                 var all=totals![g.Key];
-                var head=new DockPanel{Margin=new Thickness(1,1,7,12)};
-                var title=new TextBlock{Text=g.Key,FontWeight=FontWeights.SemiBold,FontSize=16,VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis};
+                var head=new DockPanel{Margin=new Thickness(1,2,7,12)};
+                var title=new TextBlock{Text=g.Key,FontWeight=FontWeights.SemiBold,FontSize=15,VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis};
                 var summary=new TextBlock{Text=$"{all.Count} {(all.Count==1?"clip":"clips")}   ·   {FileSize(all.Size)}",Style=(Style)FindResource("Secondary")};
                 DockPanel.SetDock(summary,Dock.Right);
                 head.Children.Add(summary); head.Children.Add(title);
@@ -191,44 +200,58 @@ public partial class MainWindow
     {
         var file=entry.File;
         var image=new Image{Stretch=Stretch.UniformToFill};
-        var stamp=new TextBlock {Text="--:--",Foreground=Brushes.White,FontSize=12,FontWeight=FontWeights.SemiBold};
-        var box=new Grid { Background=(Brush)FindResource("Bg"), ClipToBounds=true, Height=148 };
+        var stamp=new TextBlock {Text="--:--",Foreground=Brushes.White,FontSize=11.5,FontWeight=FontWeights.SemiBold};
+        var box=new Grid { Background=BrushOf("#1F2029"), ClipToBounds=true, Height=148,Tag=file};
         box.SizeChanged+=(_,e)=>{if (e.WidthChanged && e.NewSize.Width>1)box.Height=Math.Round(e.NewSize.Width*9/16);};
-        box.Children.Add(image);
+        var hint=new TextBlock{Text="\uE8B2",Style=(Style)FindResource("Symbol"),Foreground=(Brush)FindResource("Muted"),FontSize=24};
+        box.Children.Add(hint);box.Children.Add(image);
         box.Children.Add(new Border{
             HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Bottom,
-            Background=BrushOf("#E0101114"),CornerRadius=new CornerRadius(5), Margin=new Thickness(9),
-            Padding=new Thickness(7,2,7,3),Child=stamp
+            Background=BrushOf("#DF090A0F"),CornerRadius=new CornerRadius(6), Margin=new Thickness(10),
+            Padding=new Thickness(7,3,7,3),Child=stamp
         });
-        var caption=new StackPanel {Margin=new Thickness(13,10,106,11)};
+        box.MouseEnter+=(_,_)=>BeginPeek(box);
+        box.MouseLeave+=(_,_)=>{if(peekBox==box)StopPeek();};
+        var caption=new StackPanel {Margin=new Thickness(14,12,76,13)};
         var display=DisplayName(file);
-        caption.Children.Add(new TextBlock{Text=grouped?display:entry.Game,FontWeight=FontWeights.SemiBold,TextTrimming=TextTrimming.CharacterEllipsis});
-        var sub=new TextBlock{Margin=new Thickness(0,4,0,0),TextTrimming=TextTrimming.CharacterEllipsis,FontSize=12,Foreground=(Brush)FindResource("Pale")};
-        sub.Inlines.Add(new System.Windows.Documents.Run(FileSize(file.Length)){Foreground=(Brush)FindResource("Accent"),FontWeight=FontWeights.SemiBold});
-        if(!grouped)sub.Inlines.Add("   ·   "+display);
+        var mark=Marks.Get(file);
+        bool named=file.Name.StartsWith("Racha ",StringComparison.OrdinalIgnoreCase);
+        var title=mark.Title.Length>0?mark.Title:grouped||!named?display:entry.Game==ClipLibrary.Unknown?display:entry.Game;
+        var date=file.LastWriteTime;
+        string details=named && display!=title?display:date.Date==DateTime.Today?$"Hoy, {date:HH:mm}":date.ToString("d MMM yy, HH:mm");
+        if(named && title==display)details=entry.Game;
+        var header=new TextBlock{Text=title,FontWeight=FontWeights.SemiBold,FontSize=14,TextTrimming=TextTrimming.CharacterEllipsis};
+        caption.Children.Add(header);
+        var sub=new TextBlock{Margin=new Thickness(0,5,0,0),TextTrimming=TextTrimming.CharacterEllipsis,FontSize=12,Foreground=(Brush)FindResource("Muted")};
+        sub.Text=FileSize(file.Length)+(details.Length>0?"   ·   "+details:"");
         caption.Children.Add(sub);
         var contents=new StackPanel();contents.Children.Add(box);contents.Children.Add(caption);
-        var edge=new Border {CornerRadius=new CornerRadius(8),Child=contents};
-        edge.SizeChanged+=(_,e)=>{edge.Clip=new RectangleGeometry(new Rect(e.NewSize),8,8);};
+        var edge=new Border {CornerRadius=new CornerRadius(11),Child=contents};
+        edge.SizeChanged+=(_,e)=>{edge.Clip=new RectangleGeometry(new Rect(e.NewSize),11,11);};
         var button=new Button{
             Height=double.NaN,VerticalAlignment=VerticalAlignment.Top,HorizontalContentAlignment=HorizontalAlignment.Stretch,Padding=new Thickness(0),
-            Background=(Brush)FindResource("Panel"),Content=edge,ToolTip=$"{entry.Game}   ·   {file.Length:N0} bytes\n{file.Name}",BorderThickness=new Thickness(1),BorderBrush=(Brush)FindResource("Line")
+            Background=(Brush)FindResource("Panel"),Content=edge,BorderThickness=new Thickness(1),BorderBrush=(Brush)FindResource("Line")
         };
+        caption.ToolTip=$"{entry.Game}   ·   {file.Length:N0} bytes\n{file.Name}\n{file.LastWriteTime:g}";
         AutomationProperties.SetName(button,$"Abrir {entry.Game}, {display}, {FileSize(file.Length)}");
-        button.MouseEnter+=(_,_)=>button.BorderBrush=(Brush)FindResource("Accent");
+        button.MouseEnter+=(_,_)=>button.BorderBrush=BrushOf("#6B568F");
         button.MouseLeave+=(_,_)=>button.BorderBrush=(Brush)FindResource("Line");
         button.Click+=async (_,_)=> await Edit(file);
         button.PreviewKeyDown+=async (_,e)=>{if(e.Key==Key.Delete && !e.IsRepeat){e.Handled=true;await RemoveClip(file);}};
-        var actions=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(0,0,6,14)};
-        var tag=CardAction("\uE8EC","Asignar juego");
-        tag.Click+=async (_,_)=>await AssignGame(file);
-        var folder=CardAction("\uE8DA","Mostrar en la carpeta");
-        folder.Click+=(_,_)=>RevealClip(file.FullName);
-        var del=CardAction("\uE74D","Mover a la papelera");
-        del.Foreground=BrushOf("#F1A6A1");
-        del.Click+=async (_,_)=>await RemoveClip(file);
-        actions.Children.Add(tag);actions.Children.Add(folder);actions.Children.Add(del);
-        var tile=new Grid{Margin=new Thickness(6,0,6,15),VerticalAlignment=VerticalAlignment.Top};
+        var actions=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Bottom,Margin=new Thickness(0,0,8,15)};
+        var star=CardAction(mark.Favorite?"\uE735":"\uE734",mark.Favorite?"Quitar de favoritos":"Añadir a favoritos");
+        if(mark.Favorite)star.Foreground=(Brush)FindResource("Soft");
+        star.Click+=(_,_)=>ChangeFavorite(file);
+        var more=CardAction("\uE712","Más opciones");
+        // Construir el menú solo al pedirlo, sin crear decenas de controles ocultos por página.
+        void ShowMenu(FrameworkElement anchor,PlacementMode mode){
+            var menu=ActionsFor(file);
+            menu.PlacementTarget=anchor;menu.Placement=mode;menu.IsOpen=true;
+        }
+        button.ContextMenuOpening+=(_,e)=>{e.Handled=true;ShowMenu(button,e.CursorLeft<0?PlacementMode.Center:PlacementMode.MousePoint);};
+        more.Click+=(_,_)=>ShowMenu(more,PlacementMode.Bottom);
+        actions.Children.Add(star);actions.Children.Add(more);
+        var tile=new Grid{Margin=new Thickness(7,0,7,16),VerticalAlignment=VerticalAlignment.Top};
         tile.Children.Add(button);tile.Children.Add(actions);
         grid.Children.Add(tile);
         return new Card(file,image,stamp,CacheName(file));
@@ -247,7 +270,12 @@ public partial class MainWindow
                 c.Duration.Text=Time(Math.Ceiling(sec-0.09));
                 if(!photos.TryGetValue(c.Key,out var cached) || !cached.TryGetTarget(out var bmp)){
                     var jpg=Path.Combine(Paths.Cache,c.Key);
-                    if(!File.Exists(jpg))await MediaTools.ThumbnailAsync(f.FullName,jpg,token);
+                    if(!File.Exists(jpg)){
+                        if(Paths.Probe==null && (state!=Phase.Off || !IsActive || !Library.IsVisible)){
+                            needReload=true;continue;
+                        }
+                        await MediaTools.ThumbnailAsync(f.FullName,jpg,token);
+                    }
                     token.ThrowIfCancellationRequested();
                     bmp=await Task.Run(()=>{
                         var b=new BitmapImage();
@@ -261,7 +289,7 @@ public partial class MainWindow
                 }
                 c.Image.Source=bmp;
             } catch(OperationCanceledException){return;}
-            catch(Exception ex){c.Image.ToolTip=ex.Message;}
+            catch(Exception ex){c.Image.ToolTip=ex.Message;c.Duration.Text="Sin vista previa";}
         }
     }
 }
