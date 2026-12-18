@@ -1,0 +1,181 @@
+<Window x:Class="Racha.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Racha"
+ Title="Racha" Style="{StaticResource Frame}" WindowStartupLocation="CenterScreen" Width="1100" Height="750" MinWidth="905" MinHeight="605" Icon="racha.ico" PreviewKeyDown="KeyDownMain" Closing="ClosingApp">
+ <WindowChrome.WindowChrome>
+  <WindowChrome CaptionHeight="0" GlassFrameThickness="0" ResizeBorderThickness="6" CornerRadius="10"/>
+ </WindowChrome.WindowChrome>
+ <Border BorderThickness="1" BorderBrush="#303239" CornerRadius="9" x:Name="Outside">
+ <Grid>
+  <Grid.RowDefinitions><RowDefinition Height="64"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+  <Grid Background="Transparent" MouseLeftButtonDown="DragBar" Margin="6,0,6,0">
+   <StackPanel Orientation="Horizontal" Margin="24,0">
+    <Viewbox Width="30" Height="30">
+     <Canvas Width="64" Height="64">
+      <Rectangle Width="64" Height="64" RadiusX="14" RadiusY="14" Fill="{StaticResource Accent}"/>
+      <Path Fill="#111316" Data="M9,51 L20,13 L41,13 C61,13 57,35 42,38 L51,51 L35,51 L25,34 L20,51 Z M30,20 L43,26 L26,33 Z"/>
+     </Canvas>
+    </Viewbox>
+    <TextBlock Text="Racha" Margin="10,-1,0,0" FontSize="22" FontWeight="Bold" VerticalAlignment="Center"/>
+   </StackPanel>
+   <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0">
+    <Button Style="{StaticResource Plain}" Click="OpenSettings" x:Name="OptionsButton">
+     <StackPanel Orientation="Horizontal">
+      <TextBlock Style="{StaticResource Symbol}" Text="&#xE713;" Margin="0,0,8,0"/><TextBlock Text="Ajustes"/>
+     </StackPanel>
+    </Button>
+    <Border Background="{StaticResource Line}" Width="1" Height="18" Margin="11,0,8,0"/>
+    <Button Style="{StaticResource ChromeButton}" Content="&#xE921;" Click="Minimize" ToolTip="Minimizar a la bandeja"/>
+    <Button Style="{StaticResource ChromeButton}" Content="&#xE922;" Click="Maximize" x:Name="MaxButton" ToolTip="Maximizar o restaurar"/>
+    <Button Style="{StaticResource ChromeButton}" Content="&#xE8BB;" Click="Exit" ToolTip="Cerrar y detener la captura"/>
+   </StackPanel>
+  </Grid>
+
+  <Grid x:Name="Library" Grid.Row="1" Margin="32,10,32,0">
+   <Grid.RowDefinitions><RowDefinition Height="104"/><RowDefinition Height="84"/><RowDefinition Height="*"/><RowDefinition Height="54"/></Grid.RowDefinitions>
+   <Border BorderBrush="#30323A" BorderThickness="1" CornerRadius="14">
+    <Border.Background>
+     <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+      <GradientStop Color="#1F2228" Offset="0"/><GradientStop Color="#1B1D22" Offset=".9"/>
+     </LinearGradientBrush>
+    </Border.Background>
+    <Grid Margin="18,0,25,0">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <StackPanel Margin="7,0,0,0" VerticalAlignment="Center">
+      <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+       <Grid Width="18" Height="18" Margin="0,1,10,0">
+        <Ellipse Fill="{Binding Fill, ElementName=StateLED}" Opacity=".12"/>
+        <Ellipse Width="9" Height="9" Fill="#939BA8" x:Name="StateLED"/>
+       </Grid>
+       <TextBlock x:Name="StateTitle" Text="Esperando un juego" FontWeight="SemiBold" FontSize="19"/>
+      </StackPanel>
+      <TextBlock x:Name="SourceInfo" Style="{StaticResource Secondary}" TextTrimming="CharacterEllipsis" Margin="1,0,12,0"/>
+     </StackPanel>
+     <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+      <Border Width="1" Height="46" Background="#363940" Margin="8,0,24,0"/>
+      <StackPanel VerticalAlignment="Center" Margin="0,0,26,0" MinWidth="83">
+       <TextBlock Text="Duración" Style="{StaticResource Secondary}"/>
+       <TextBlock x:Name="LengthInfo" Text="30 s" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="16" Margin="0,3,0,0"/>
+      </StackPanel>
+      <StackPanel VerticalAlignment="Center" Margin="0,0,29,0" MinWidth="68">
+       <TextBlock Text="Guardar clip" Style="{StaticResource Secondary}"/>
+       <Border Background="#292C33" BorderThickness="1,1,1,2" BorderBrush="#42464F" HorizontalAlignment="Left" CornerRadius="5" Margin="0,4,0,0" Padding="9,1,9,2">
+        <TextBlock x:Name="KeyInfo" FontSize="13" FontWeight="SemiBold" MaxWidth="154" TextTrimming="CharacterEllipsis"/>
+       </Border>
+      </StackPanel>
+     </StackPanel>
+     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Grid.Column="2">
+      <Button x:Name="ActionButton" Click="PrimaryClick" Style="{StaticResource Primary}" MinWidth="168" Height="44">
+       <StackPanel Orientation="Horizontal"><TextBlock x:Name="ActionGlyph" Text="&#xE710;" Style="{StaticResource Symbol}" Margin="0,0,9,0"/><TextBlock x:Name="ActionLabel" Text="Añadir juego"/></StackPanel>
+      </Button>
+      <Button x:Name="StopButton" Visibility="Collapsed" Click="StopClick" ToolTip="Detener la captura y vaciar el búfer" FontFamily="Segoe Fluent Icons" Width="43" Height="43" Margin="9,0,0,0" Padding="0" FontSize="15" Content="&#xE71A;"/>
+     </StackPanel>
+    </Grid>
+   </Border>
+   <Grid Grid.Row="1">
+    <StackPanel Orientation="Horizontal">
+     <TextBlock Text="Mis clips" Style="{StaticResource Title}"/>
+     <Border VerticalAlignment="Center" CornerRadius="6" Background="#24262C" Padding="8,2,8,3" Margin="12,3,0,0">
+      <TextBlock x:Name="CountLabel" FontWeight="SemiBold" FontSize="13" Foreground="{StaticResource Pale}"/>
+     </Border>
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+     <Button x:Name="PrevBtn" Click="Prev" Style="{StaticResource Plain}" Content="&#xE76B;" FontFamily="Segoe Fluent Icons" ToolTip="Página anterior" Visibility="Collapsed"/>
+     <TextBlock Name="PageNumber" Style="{StaticResource Secondary}" Margin="5,0"/>
+     <Button x:Name="NextBtn" Click="Next" Style="{StaticResource Plain}" Content="&#xE76C;" FontFamily="Segoe Fluent Icons" ToolTip="Página siguiente" Visibility="Collapsed"/>
+     <Button Style="{StaticResource Plain}" Click="RefreshClick" FontFamily="Segoe Fluent Icons" Content="&#xE72C;" FontSize="15" ToolTip="Actualizar (F5)" Margin="7,0,4,0"/>
+     <Button Style="{StaticResource Plain}" Click="FolderClick">
+      <StackPanel Orientation="Horizontal">
+       <TextBlock Style="{StaticResource Symbol}" Text="&#xE8B7;" Margin="0,1,9,0"/><TextBlock Text="Abrir carpeta"/>
+      </StackPanel>
+     </Button>
+    </StackPanel>
+   </Grid>
+   <ScrollViewer Grid.Row="2" x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <UniformGrid x:Name="Gallery" Columns="3" VerticalAlignment="Top" Margin="0,0,0,12"/>
+   </ScrollViewer>
+
+   <Grid x:Name="Empty" Grid.Row="2" Margin="0,1,0,10">
+    <Border CornerRadius="15" Background="#15171B" BorderThickness="1" BorderBrush="#24272D"/>
+    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,18">
+     <Viewbox Width="238" Height="132">
+      <Canvas Width="244" Height="140">
+       <Ellipse Canvas.Left="28" Canvas.Top="18" Width="190" Height="119">
+        <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#374339" Offset="0"/><GradientStop Color="#0015171B" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
+       </Ellipse>
+       <Path Data="M 28,90 H 53 M 17,78 H 61 M 186,50 H 225 M 191,61 H 215 M 55,24 H 76" Stroke="#43484F" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+       <Rectangle Canvas.Left="66" Canvas.Top="20" Width="121" Height="79" RadiusX="11" RadiusY="11" Stroke="#525961" StrokeThickness="1.5" Fill="#24272B" RenderTransformOrigin=".5,.5"><Rectangle.RenderTransform><RotateTransform Angle="11"/></Rectangle.RenderTransform></Rectangle>
+       <Canvas Canvas.Top="35" Canvas.Left="51" RenderTransformOrigin=".5,.5" Width="141" Height="84">
+        <Canvas.RenderTransform><RotateTransform Angle="-6"/></Canvas.RenderTransform>
+        <Rectangle Width="141" Height="84" RadiusX="12" RadiusY="12" Stroke="#757E86" StrokeThickness="1.4">
+         <Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".75,1"><GradientStop Color="#454C54" Offset="0"/><GradientStop Color="#282E35" Offset="1"/></LinearGradientBrush></Rectangle.Fill>
+        </Rectangle>
+        <Path Data="M1,58 L33,33 L65,60 L106,27 L140,54 V72 Q140,83 130,83 H12 Q1,83 1,72 Z" Fill="#222830"/>
+        <Path Data="M1,72 L48,51 L91,71 L125,50 L140,59 V72 Q140,83 130,83 H12 Q1,83 1,72 Z" Fill="#1B2026"/>
+        <Ellipse Width="9" Height="9" Canvas.Left="15" Canvas.Top="14" Fill="#889394"/>
+        <Ellipse Width="42" Height="42" Canvas.Left="50" Canvas.Top="21" Fill="{StaticResource Accent}"/>
+        <Path Fill="#15230E" Data="M66,33 Q65,32 65,35 V50 Q65,52 67,51 L80,43 Q82,42 80,41 Z"/>
+       </Canvas>
+       <Path Fill="{StaticResource Accent}" Data="M197,12 L199,20 L207,22 L199,24 L197,32 L195,24 L187,22 L195,20 Z M34,42 L36,48 L42,50 L36,52 L34,58 L32,52 L26,50 L32,48 Z"/>
+       <Ellipse Width="5" Height="5" Fill="#819D73" Canvas.Left="211" Canvas.Top="88"/>
+      </Canvas>
+     </Viewbox>
+     <TextBlock Text="Aún no tienes clips" HorizontalAlignment="Center" FontWeight="SemiBold" FontSize="21" Margin="0,13,0,9"/>
+     <TextBlock x:Name="Hint" Style="{StaticResource Secondary}" FontSize="14" TextWrapping="Wrap" MaxWidth="550" TextAlignment="Center" HorizontalAlignment="Center"/>
+    </StackPanel>
+   </Grid>
+   <Grid Grid.Row="3">
+    <StackPanel Orientation="Horizontal" Margin="1,0,0,0">
+     <TextBlock Style="{StaticResource Symbol}" Text="&#xE950;" FontSize="14" Foreground="{StaticResource Muted}" Margin="0,1,8,0"/>
+     <TextBlock x:Name="Hardware" Style="{StaticResource Secondary}" Foreground="{StaticResource Muted}" ToolTip="La memoria privada del motor incluye el búfer de vídeo y el codificador."/>
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+     <TextBlock Style="{StaticResource Symbol}" Text="&#xEDA2;" FontSize="14" Foreground="{StaticResource Muted}" Margin="0,1,8,0"/>
+     <TextBlock x:Name="SpaceInfo" Style="{StaticResource Secondary}" Foreground="{StaticResource Muted}"/>
+    </StackPanel>
+   </Grid>
+  </Grid>
+
+  <Grid x:Name="Editor" Grid.Row="1" Margin="32,2,32,24" Visibility="Collapsed">
+   <Grid.RowDefinitions><RowDefinition Height="50"/><RowDefinition Height="*"/><RowDefinition Height="55"/><RowDefinition Height="53"/><RowDefinition Height="65"/></Grid.RowDefinitions>
+   <Grid>
+    <Button Style="{StaticResource Plain}" Click="Back" HorizontalAlignment="Left" x:Name="BackButton">
+     <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Symbol}" Text="&#xE72B;" Margin="0,0,10,0"/><TextBlock Text="Mis clips"/></StackPanel>
+    </Button>
+    <TextBlock x:Name="ClipName" FontSize="16" FontWeight="SemiBold" Margin="140,0" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    <Button Style="{StaticResource Plain}" Click="Reveal" HorizontalAlignment="Right" FontFamily="Segoe Fluent Icons" Content="&#xE8DA;" ToolTip="Mostrar archivo en el Explorador"/>
+   </Grid>
+   <Border Grid.Row="1" Background="#07080A" CornerRadius="9" Margin="0,6,0,0">
+    <Grid>
+     <local:Preview x:Name="Player"/>
+     <TextBlock x:Name="Loading" Text="Abriendo clip…" FontSize="15" Foreground="{StaticResource Pale}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Grid>
+   </Border>
+   <Grid Grid.Row="2">
+    <StackPanel Orientation="Horizontal">
+     <Button x:Name="PlayButton" Content="&#xE768;" Click="TogglePlay" FontFamily="Segoe Fluent Icons" ToolTip="Reproducir o pausar (espacio)" Style="{StaticResource Plain}" FontSize="17" Width="38"/>
+     <Button x:Name="MuteButton" Content="&#xE995;" Click="ToggleSound" FontFamily="Segoe Fluent Icons" ToolTip="Silenciar o activar el sonido" Style="{StaticResource Plain}" FontSize="17" Width="42"/>
+     <TextBlock x:Name="ClockLabel" FontFamily="Consolas" VerticalAlignment="Center" Margin="10,0,0,0"/>
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+     <Button Content="Marcar inicio" Click="SetStart" Style="{StaticResource Plain}" ToolTip="Usar el instante actual como inicio (I)"/>
+     <Button Content="Marcar fin" Click="SetEnd" Style="{StaticResource Plain}" Margin="9,0" ToolTip="Usar el instante actual como fin (O)"/>
+     <Button Content="&#xE7A7;" Click="ResetRange" FontFamily="Segoe Fluent Icons" Style="{StaticResource Plain}" ToolTip="Restablecer intervalo"/>
+    </StackPanel>
+   </Grid>
+   <local:Timeline x:Name="TimeBar" Grid.Row="3" Margin="1,0"/>
+   <Grid Grid.Row="4" Margin="0,11,0,0">
+    <StackPanel Orientation="Horizontal">
+     <TextBlock Text="Desde" Style="{StaticResource Secondary}"/><TextBlock x:Name="StartLabel" FontFamily="Consolas" VerticalAlignment="Center" Margin="10,2,20,0"/>
+     <TextBlock Text="Hasta" Style="{StaticResource Secondary}"/><TextBlock x:Name="EndLabel" FontFamily="Consolas" VerticalAlignment="Center" Margin="10,2,20,0"/>
+     <TextBlock x:Name="SelectionInfo" Foreground="{StaticResource Accent}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+    </StackPanel>
+    <Button Style="{StaticResource Primary}" HorizontalAlignment="Right" Click="TrimClick" x:Name="TrimButton">
+     <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Symbol}" Text="&#xE8C6;" Margin="0,0,9,0"/><TextBlock x:Name="TrimLabel" Text="Guardar recorte"/></StackPanel>
+    </Button>
+   </Grid>
+  </Grid>
+  <Border Panel.ZIndex="20" x:Name="Toast" Visibility="Collapsed" Grid.RowSpan="2" CornerRadius="9" BorderBrush="#494E56" BorderThickness="1" Background="#30343C" Padding="17,12" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="16,0,16,24" MaxWidth="730" MouseLeftButtonDown="Dismiss">
+   <TextBlock x:Name="ToastLabel" FontWeight="SemiBold" TextWrapping="Wrap"/>
+  </Border>
+ </Grid>
+ </Border>
+</Window>
