@@ -1,0 +1,58 @@
+name: Publicar Racha para Windows
+on:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    if: github.repository == 'Rymuxx/Racha' && github.ref_type == 'tag'
+    runs-on: windows-2025
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: 'true'
+    steps:
+      - name: Obtener la revisión etiquetada
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Comprobar la versión y preparar .NET
+        run: |
+          if ($env:GITHUB_REF_NAME -cnotmatch '^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') { throw 'Etiqueta no válida.' }
+          $sdk = Join-Path $env:RUNNER_TEMP sdk.zip
+          $ProgressPreference = 'SilentlyContinue'
+          Invoke-WebRequest 'https://dotnetcli.blob.core.windows.net/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-win-x64.zip' -OutFile $sdk
+          $sha = '0f6f74b00a3a610520f722ae54ef00fdd5039df797eae23f42ed705a0d7d156759ca4aedbf888f5039d60d75e9a547e330e03e3f73a567a06c519fb09237c282'
+          if ((Get-FileHash $sdk -Algorithm SHA512).Hash -ne $sha) { throw 'El SDK no coincide con la versión verificada.' }
+          [IO.Compression.ZipFile]::ExtractToDirectory($sdk, "$env:RUNNER_TEMP\sdk")
+      - name: Comprobar el actualizador y las copias de ajustes
+        run: '& "$env:RUNNER_TEMP\sdk\dotnet.exe" run --project tests/ReleaseChecks.csproj -c Release'
+      - name: Obtener los componentes de OBS y sus fuentes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release download componentes-32.2.2 --pattern OBS-Racha-32.2.2.zip --dir "$env:RUNNER_TEMP"
+      - name: Compilar desde Git y validar los paquetes
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          ./Publicar.ps1 -Version $version -Dotnet "$env:RUNNER_TEMP\sdk\dotnet.exe" -ObsZip "$env:RUNNER_TEMP\OBS-Racha-32.2.2.zip" -Salida "$env:RUNNER_TEMP\artifacts"
+      - name: Publicar los cuatro archivos juntos
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $files = @(Get-ChildItem "$env:RUNNER_TEMP\artifacts" -File | ForEach-Object FullName)
+          if ($files.Count -ne 4) { throw 'Faltan archivos de la versión.' }
+          $tag = $env:GITHUB_REF_NAME
+          $notes = "docs/$tag.md"
+          $argsNotes = if (Test-Path -LiteralPath $notes) { @('--notes-file',$notes) } else { @('--generate-notes') }
+          gh release create $tag --verify-tag --title "Racha $($tag.Substring(1))" @argsNotes @files
