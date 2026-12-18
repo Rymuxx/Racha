@@ -117,11 +117,12 @@ internal static class ReplayTiming
         if (old <= desired) return [];
         Check(old - desired <= 2 * scale);
         var tracks = Children(file, movie).Where(b => b.Type == "trak").ToList();
-        Check(tracks.Count == 2);
+        Check(tracks.Count is >= 2 and <= 7);
         string Kind(Box b) => System.Text.Encoding.ASCII.GetString(
             Header(file, Child(file, Child(file, b, "mdia"), "hdlr"), 12), 8, 4);
         var video = tracks.Single(t => Kind(t) == "vide");
-        var audio = tracks.Single(t => Kind(t) == "soun");
+        var audio = tracks.Where(t => Kind(t) == "soun").ToArray();
+        Check(audio.Length == tracks.Count - 1);
         long videoTicks = U32(Header(file, Child(file, video, "tkhd"), 24).AsSpan(20));
         if (videoTicks < desired) return [];
         // Recuperar el número entero de fotogramas del exceso. Los tiempos de
@@ -130,7 +131,7 @@ internal static class ReplayTiming
         Check(dropFrames >= 0 && dropFrames <= fps + 3);
         List<Patch> changes = [];
         AdjustTrack(file, video, scale, desired, fps, dropFrames, true, changes);
-        AdjustTrack(file, audio, scale, desired, fps, dropFrames, false, changes);
+        foreach (var track in audio) AdjustTrack(file, track, scale, desired, fps, dropFrames, false, changes);
         SetDuration(changes, mvhd.Data + 16, old, desired);
         return changes;
     }
@@ -140,7 +141,7 @@ internal static class ReplayTiming
         try
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-            // Ninguna escritura hasta haber validado las dos pistas.
+            // Ninguna escritura hasta haber validado todas las pistas.
             List<Patch> plan = Plan(file, seconds, fps);
             if (plan.Count == 0) return;
             try

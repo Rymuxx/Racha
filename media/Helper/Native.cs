@@ -87,7 +87,8 @@ internal static unsafe class Native
     internal static void Init()
     {
         SetErrorMode(0x0001 | 0x0002 | 0x8000);
-        string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "obs-studio", "bin", "64bit");
+        string root=Path.Combine(AppContext.BaseDirectory,"obs-studio","bin","64bit");
+        if(!Directory.Exists(root))root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "obs-studio", "bin", "64bit");
         NativeLibrary.SetDllImportResolver(typeof(Native).Assembly, (name, _, _) =>
         {
             if (name != Fmt && name != Codec && name != Util && name != Scale) return 0;

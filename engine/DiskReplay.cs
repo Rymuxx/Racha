@@ -45,7 +45,9 @@ internal sealed class DiskReplay : IDisposable
     }
 
     readonly Settings cfg;
-    readonly nint output, videoEncoder, audioEncoder;
+    readonly VideoEncoder video;
+    readonly nint output, videoEncoder;
+    readonly AudioTrack[] audioTracks;
     readonly Action<string> post;
     readonly PacketCallback callback;
     readonly Thread worker;
@@ -56,12 +58,13 @@ internal sealed class DiskReplay : IDisposable
     Segment? current;
     public volatile string? Error;
 
-    public DiskReplay(Settings cfg, nint output, nint videoEncoder, nint audioEncoder, Action<string> post)
+    public DiskReplay(Settings cfg, VideoEncoder video, nint output, nint videoEncoder, AudioTrack[] audioTracks, Action<string> post)
     {
         this.cfg = cfg;
+        this.video = video;
         this.output = output;
         this.videoEncoder = videoEncoder;
-        this.audioEncoder = audioEncoder;
+        this.audioTracks = audioTracks;
         this.post = post;
         callback = OnEncoded;
         worker = new Thread(WriteLoop) { Name = "Racha · búfer de disco", IsBackground = true };
@@ -80,9 +83,12 @@ internal sealed class DiskReplay : IDisposable
             if (packet.Size == 0) return;
             if (packet.Size > 16 * 1024 * 1024 || packet.Type is not (0 or 1))
                 throw new InvalidDataException("Paquete de codificación no compatible.");
+            if (packet.Type == 0 && packet.TrackIndex >= (nuint)audioTracks.Length)
+                throw new InvalidDataException("Índice de pista de audio no válido.");
             var info = new MuxPacket {
                 Pts = packet.Pts, Dts = packet.Dts, Size = (int)packet.Size,
-                Type = packet.Type == 1 ? 0 : 1, Key = packet.Key
+                Type = packet.Type == 1 ? 0 : 1, Key = packet.Key,
+                Index = packet.Type == 0 ? (int)packet.TrackIndex : 0
             };
             var bytes = ArrayPool<byte>.Shared.Rent(PacketBytes + info.Size);
             if (Interlocked.Add(ref queuedBytes, bytes.Length) <= MaxQueueBytes)
@@ -181,18 +187,21 @@ internal sealed class DiskReplay : IDisposable
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true
         };
         // Vídeo SDR Rec.709, rango limitado y croma a la izquierda. Audio AAC estéreo.
-        object[] args = [path, 1, 1, cfg.Codec, cfg.Limit, cfg.Width, cfg.Height, 1, 1, 1, 1, 1, 0,
-            cfg.Fps, 1, 0, "aac", "AAC", 192, 48000, obs_encoder_get_frame_size(audioEncoder),
-            obs_encoder_get_priming_samples(audioEncoder), 2, "", ""];
+        List<object> args = [path, 1, audioTracks.Length, video.Codec, video.Limit, cfg.Width, cfg.Height,
+            1, 1, 1, 1, 1, 0, cfg.Fps, 1, 0, "aac"];
+        foreach (var track in audioTracks)
+            args.AddRange([track.Name, AudioTrack.Bitrate, 48000, obs_encoder_get_frame_size(track.Encoder),
+                obs_encoder_get_priming_samples(track.Encoder), 2]);
+        args.AddRange(["", ""]);
         foreach (object value in args) start.ArgumentList.Add(Convert.ToString(value, CultureInfo.InvariantCulture)!);
         return start;
     }
 
-    static unsafe void Header(Stream pipe, int type, nint encoder)
+    static unsafe void Header(Stream pipe, int type, nint encoder, int index = 0)
     {
         if (obs_encoder_get_extra_data(encoder, out nint data, out nuint size) == 0 || size > 1_048_576)
             throw new InvalidDataException("Falta la cabecera del codificador.");
-        var header = new MuxPacket { Type = type, Size = (int)size };
+        var header = new MuxPacket { Type = type, Size = (int)size, Index = index };
         Span<byte> bytes = stackalloc byte[PacketBytes];
         MemoryMarshal.Write(bytes, in header);
         pipe.Write(bytes);
@@ -201,12 +210,21 @@ internal sealed class DiskReplay : IDisposable
 
     static void CopyPackets(Stream source, Stream pipe, long videoBase, long audioBase, ref byte[] buffer)
     {
-        while (source.Position < source.Length)
+        // Los segmentos de la instantánea son inmutables. Una consulta de
+        // longitud por segmento basta incluso en los clips de veinte minutos.
+        long remaining = source.Length - source.Position;
+        while (remaining > 0)
         {
             source.ReadExactly(buffer.AsSpan(0, PacketBytes));
             MuxPacket info = MemoryMarshal.Read<MuxPacket>(buffer.AsSpan());
             if (info.Size <= 0 || info.Size > 16 * 1024 * 1024) throw new InvalidDataException("Paquete incompleto.");
-            if (buffer.Length < PacketBytes + info.Size) buffer = new byte[PacketBytes + info.Size];
+            remaining -= PacketBytes + info.Size;
+            if (buffer.Length < PacketBytes + info.Size)
+            {
+                var previous = buffer;
+                buffer = ArrayPool<byte>.Shared.Rent(PacketBytes + info.Size);
+                ArrayPool<byte>.Shared.Return(previous);
+            }
             source.ReadExactly(buffer.AsSpan(PacketBytes, info.Size));
             long offset = info.Type == 0 ? videoBase : audioBase;
             info.Pts -= offset;
@@ -231,14 +249,19 @@ internal sealed class DiskReplay : IDisposable
                 using (var pipe = new BufferedStream(child.StandardInput.BaseStream, 262144))
                 {
                     Header(pipe, 0, videoEncoder);
-                    Header(pipe, 1, audioEncoder);
+                    for (int i = 0; i < audioTracks.Length; i++)
+                        Header(pipe, 1, audioTracks[i].Encoder, i);
                     long soundStart = start.Pts * 48000 / cfg.Fps;
-                    byte[] buffer = new byte[262144];
-                    foreach (var part in parts)
+                    byte[] buffer = ArrayPool<byte>.Shared.Rent(262144);
+                    try
                     {
-                        part.Stream.Position = part == parts[0] ? start.Offset : 0;
-                        CopyPackets(part.Stream, pipe, start.Pts, soundStart, ref buffer);
+                        foreach (var part in parts)
+                        {
+                            part.Stream.Position = part == parts[0] ? start.Offset : 0;
+                            CopyPackets(part.Stream, pipe, start.Pts, soundStart, ref buffer);
+                        }
                     }
+                    finally { ArrayPool<byte>.Shared.Return(buffer); }
                 }
                 if (!child.WaitForExit(60000)) throw new TimeoutException("Escritura demasiado lenta.");
                 if (child.ExitCode != 0 || !Program.ValidClip(path)) throw new IOException("Comprueba el espacio en disco.");

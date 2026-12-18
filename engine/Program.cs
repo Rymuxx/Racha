@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Buffers.Binary;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
@@ -8,7 +7,10 @@ using static Obs;
 
 internal sealed record Settings(string Folder, int Seconds, int Fps, int Cq, int Width, int Height,
     bool SystemAudio, bool GameAudio, bool Mic, string Mode, string Target, bool Cursor, long Hwnd = 0,
-    bool DiskBuffer = false, bool Stretch = false, int MaxMbps = 0, bool HighQuality = false, string Codec = "h264")
+    bool DiskBuffer = false, bool Stretch = false, int MaxMbps = 0, bool HighQuality = false, string Codec = "h264",
+    int GameVolume = 100, int MicVolume = 100, int SystemVolume = 100, string MicrophoneId = "default",
+    bool MonoMic = false, int TalkKey = 0, bool Denoise = false, int SuppressionDb = -30,
+    bool SeparateAudio = false, AudioApp[]? AudioApps = null, string VideoDevice = "auto")
 {
     internal int Limit => MaxMbps > 0 ? Math.Clamp(MaxMbps, 8, 100) * 1000 :
         Math.Clamp((int)Math.Round(48 * (Width * Height / 3686400.0) * Math.Sqrt(Fps / 60.0)
@@ -22,9 +24,11 @@ internal sealed record Settings(string Folder, int Seconds, int Fps, int Cq, int
             throw new Exception("Parámetros de vídeo fuera de rango.");
         if (Mode is not ("window" or "monitor" or "test") || (Mode != "test" && string.IsNullOrWhiteSpace(Target)))
             throw new Exception("Selecciona una pantalla o una ventana.");
-        if (GameAudio && (Mode != "window" || SystemAudio)) throw new Exception("El audio del juego requiere una ventana.");
+        if (GameAudio && (Mode is not ("window" or "test") || SystemAudio)) throw new Exception("El audio del juego requiere una ventana.");
+        if (Mic && TalkKey is < 0 or > 254) throw new Exception("Selecciona una tecla válida para hablar.");
         if (!Path.IsPathFullyQualified(Folder)) throw new Exception("Selecciona una carpeta válida.");
-        long bound = (long)(Limit + 192) * 125 * (Seconds + 2);
+        int tracks = 1 + (SeparateAudio ? AudioInput.Plan(this).Count : 0);
+        long bound = (long)(Limit + tracks * AudioTrack.Bitrate) * 125 * (Seconds + 2);
         if (!DiskBuffer && Platform.FreeRam() < bound + 768L * 1024 * 1024)
             throw new Exception($"Libera al menos {bound / 1073741824.0 + 0.75:F1} GiB de RAM o acorta la duración del búfer.");
         Directory.CreateDirectory(Folder);
@@ -37,23 +41,26 @@ internal sealed record Settings(string Folder, int Seconds, int Fps, int Cq, int
     }
 }
 
-internal sealed class Program : IDisposable
+internal sealed partial class Program : IDisposable
 {
-    static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "obs-studio");
+    static readonly string BundledRoot = Path.Combine(AppContext.BaseDirectory, "obs-studio");
+    static readonly bool Portable = Directory.Exists(BundledRoot);
+    static readonly string Root = Portable ? BundledRoot :
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "obs-studio");
     static readonly string Bin = Path.Combine(Root, "bin", "64bit");
     static readonly BlockingCollection<string> Commands = new();
     readonly Settings cfg;
     readonly SignalCallback onSaved = (_, _) => Commands.Add("!SAVED");
-    readonly List<nint> audioInputs = [];
     readonly Capture capture;
     DiskReplay? disk;
-    nint encoder, audio, output, signals, graphicsModule;
+    nint encoder, output, signals, graphicsModule;
     bool started;
     long pending;
 
     Program(Settings settings)
     {
         cfg = settings;
+        inputPlan = AudioInput.Plan(settings);
         capture = new Capture(cfg)
         {
             OnClosed = () => Commands.Add("!CLOSED"),
@@ -77,7 +84,7 @@ internal sealed class Program : IDisposable
             var cfg = JsonSerializer.Deserialize<Settings>(json.TrimStart('\uFEFF')) ?? throw new Exception("Configuración no válida.");
             cfg = cfg with { Width = cfg.Width & ~3, Height = cfg.Height & ~1, Hwnd = args.Length==2 ? long.Parse(args[1]) : 0 };
             cfg.Validate();
-            Platform.Setup(Bin);
+            Platform.Setup(Bin, Portable);
             using var program = new Program(cfg);
             program.Start();
             program.Listen();
@@ -90,12 +97,14 @@ internal sealed class Program : IDisposable
             return 1;
         }
     }
-    static void Module(string name)
+    static void Module(string name, bool optional = false)
     {
         string dll = Path.Combine(Root, "obs-plugins", "64bit", name + ".dll").Replace('\\','/');
         string data = Path.Combine(Root, "data", "obs-plugins", name).Replace('\\','/');
-        if (obs_open_module(out var mod, dll, data) != 0 || mod == 0 || obs_init_module(mod) == 0)
-            throw new Exception($"No se pudo cargar {name}. Comprueba OBS Studio 32 y el controlador NVIDIA.");
+        if (File.Exists(dll) && obs_open_module(out var mod, dll, data) == 0 && mod != 0 && obs_init_module(mod) != 0)
+            return;
+        if (!optional) throw new Exception($"No se pudo cargar {name}. Comprueba los componentes de captura.");
+        Console.Error.WriteLine($"Módulo opcional no disponible: {name}");
     }
     static nint Create(object settings, Func<nint, nint> create, string name)
     {
@@ -109,13 +118,6 @@ internal sealed class Program : IDisposable
         }
         finally { obs_data_release(data); }
     }
-    void AddAudio(string id, string name, object data)
-    {
-        nint source = Create(data, settings => obs_source_create(id, name, settings, 0), name);
-        audioInputs.Add(source);
-        obs_source_set_audio_mixers(source, 1);
-        obs_set_output_source(audioInputs.Count, source);
-    }
     void Start()
     {
         if (obs_startup("en-US", 0, 0) == 0) throw new Exception("No se pudo iniciar libobs.");
@@ -123,8 +125,14 @@ internal sealed class Program : IDisposable
         var a = new Audio { Rate = 48000, Speakers = 2 };
         if (obs_reset_audio(ref a) == 0) throw new Exception("Error al iniciar el audio.");
         graphicsModule = Marshal.StringToCoTaskMemUTF8("libobs-d3d11");
+        var adapters = Platform.Adapters();
+        uint preferred = cfg.VideoDevice switch
+        {
+            "nvidia" => Platform.Nvidia, "amd" => Platform.Amd, "intel" => Platform.Intel, _ => 0u
+        };
+        if (preferred != 0) adapters = adapters.OrderByDescending(gpu => gpu.Vendor == preferred).ToList();
         var v = new Video {
-            GraphicsModule = graphicsModule, Adapter = Platform.NvidiaAdapter(),
+            GraphicsModule = graphicsModule, Adapter = adapters[0].Index,
             Fps = cfg.Fps, Denominator = 1, BaseWidth = cfg.Width, BaseHeight = cfg.Height,
             Width = cfg.Width, Height = cfg.Height, Format = 2, GpuConversion = 1,
             ColorSpace = 2, Range = 1, Scale = 2 // NV12, Rec.709 limitada, bicúbica
@@ -132,46 +140,60 @@ internal sealed class Program : IDisposable
         if (obs_reset_video(ref v) != 0) throw new Exception("No se pudo iniciar Direct3D 11.");
         obs_set_video_levels(300f, 1000f);
         Module("obs-ffmpeg");
-        Module("obs-nvenc");
-        bool audioEnabled = cfg.Mode != "test" && (cfg.SystemAudio || cfg.GameAudio || cfg.Mic);
+        // AMF forma parte de obs-ffmpeg. Los demás módulos solo se usan si
+        // existe el adaptador correspondiente o como respaldo por CPU.
+        if (adapters.Any(a => a.Vendor == Platform.Nvidia)) Module("obs-nvenc", optional: true);
+        if (adapters.Any(a => a.Vendor == Platform.Intel)) Module("obs-qsv11", optional: true);
+        Module("obs-x264", optional: true);
+        bool audioEnabled = cfg.Mode != "test" && inputPlan.Count > 0;
         if (audioEnabled) Module("win-wasapi");
+        if (cfg.Mic && cfg.Denoise) Module("obs-filters");
         obs_post_load_modules();
 
         capture.Begin();
-        if (audioEnabled)
+        if (audioEnabled) ConnectAudio();
+        string problem = "Comprueba los componentes de captura y el controlador gráfico.";
+        foreach (var choice in VideoEncoder.Candidates(cfg, adapters))
         {
-            if (cfg.SystemAudio) AddAudio("wasapi_output_capture", "Sistema", new { device_id = "default" });
-            if (cfg.GameAudio) AddAudio("wasapi_process_output_capture", "Juego", new { window = cfg.Target, priority = 2 });
-            if (cfg.Mic) AddAudio("wasapi_input_capture", "Micro", new { device_id = "default" });
+            // Una GPU puede anunciar un códec pero rechazar la sesión al abrir
+            // el codificador (perfil, resolución, límite de sesiones, etc.).
+            if (Marshal.PtrToStringUTF8(obs_get_encoder_codec(choice.Id)) != choice.Codec) continue;
+            if (StartOutput(choice, out problem))
+            {
+                Send("READY", $"{capture.Method} · {choice.Name} · {choice.Limit / 1000} Mb/s");
+                return;
+            }
+            Console.Error.WriteLine($"{choice.Name}: {problem}");
+            ReleaseOutput();
         }
-        encoder = Create(new {
-            rate_control = "CQVBR", target_quality = cfg.Cq, max_bitrate = cfg.Limit, bitrate = cfg.Limit,
-            preset = cfg.HighQuality ? "p5" : "p4", profile = cfg.Codec == "h264" ? "high" : "main",
-            tune = "hq", keyint_sec = 1, bf = 2, multipass = "disabled",
-            lookahead = false, adaptive_quantization = cfg.HighQuality
-        }, d => obs_video_encoder_create($"obs_nvenc_{cfg.Codec}_tex", cfg.Codec.ToUpperInvariant(), d, 0), $"NVENC {cfg.Codec}");
-        obs_encoder_set_video(encoder, obs_get_video());
-        // replay_buffer requiere las dos pistas. Sin fuentes se codifica silencio.
-        audio = Create(new { bitrate = 192 }, d => obs_audio_encoder_create("ffmpeg_aac", "AAC", d, 0, 0), "AAC");
-        obs_encoder_set_audio(audio, obs_get_audio());
+        throw new Exception("No se pudo iniciar ningún codificador. " + problem);
+    }
 
+    bool StartOutput(VideoEncoder choice, out string problem)
+    {
+        problem = "No se pudo crear " + choice.Name + ".";
+        nint data = obs_data_create_from_json(JsonSerializer.Serialize(choice.Options));
+        if (data == 0) return false;
+        try { encoder = obs_video_encoder_create(choice.Id, choice.Name, data, 0); }
+        finally { obs_data_release(data); }
+        if (encoder == 0) return false;
+        obs_encoder_set_video(encoder, obs_get_video());
         output = Create(new {
             directory = cfg.Folder, extension = "mp4", allow_spaces = true,
-            max_time_sec = cfg.DiskBuffer ? 3 : cfg.Seconds + 1, max_size_mb = 0
+            max_time_sec = cfg.DiskBuffer ? 2 : cfg.Seconds + 1, max_size_mb = 0
         }, d => obs_output_create("replay_buffer", "Racha", d, 0), "el búfer");
         obs_output_set_video_encoder(output, encoder);
-        obs_output_set_audio_encoder(output, audio, 0);
-        if (cfg.DiskBuffer) disk = new DiskReplay(cfg, output, encoder, audio, Commands.Add);
+        ConnectAudioTracks();
+        if (cfg.DiskBuffer) disk = new DiskReplay(cfg, choice, output, encoder, audioTracks.ToArray(), Commands.Add);
         else
         {
             signals = obs_output_get_signal_handler(output);
             signal_handler_connect(signals, "saved", onSaved, 0);
         }
-        if (obs_output_start(output) == 0)
-            throw new Exception("No se pudo iniciar NVENC. " + (Marshal.PtrToStringUTF8(obs_output_get_last_error(output))
-                ?? Marshal.PtrToStringUTF8(obs_encoder_get_last_error(encoder)) ?? "Comprueba el controlador NVIDIA."));
-        var codec = cfg.Codec == "h264" ? "H.264" : cfg.Codec.ToUpperInvariant();
-        Send("READY", $"{capture.Method} · NVENC {codec} · {cfg.Limit / 1000} Mb/s");
+        if (obs_output_start(output) != 0) return true;
+        problem = Marshal.PtrToStringUTF8(obs_output_get_last_error(output))
+            ?? Marshal.PtrToStringUTF8(obs_encoder_get_last_error(encoder)) ?? problem;
+        return false;
     }
     void Save()
     {
@@ -251,7 +273,8 @@ internal sealed class Program : IDisposable
                 while (Console.ReadLine() is { } line)
                 {
                     if (line == "STOP") break;
-                    if (line == "SAVE") Commands.Add(line);
+                    if (line == "SAVE" || (line.Length <= 12 && line.StartsWith("VOLUME|", StringComparison.Ordinal)))
+                        Commands.Add(line);
                 }
             }
             finally { Commands.Add("STOP"); }
@@ -259,7 +282,6 @@ internal sealed class Program : IDisposable
         bool stop = false, lost = false;
         long closedAt = 0;
         long lastCheck = Environment.TickCount64;
-        using var self = Process.GetCurrentProcess();
         while (!stop || pending != 0)
         {
             if (Commands.TryTake(out var key, 1000))
@@ -278,6 +300,12 @@ internal sealed class Program : IDisposable
                     Send("WARN", key[6..]);
                 }
                 else if (!stop && key == "SAVE") Save();
+                else if (!stop && closedAt == 0 && key.StartsWith("VOLUME|", StringComparison.Ordinal))
+                {
+                    SetLiveVolume(key);
+                    // No consultar ni cambiar el estado de vídeo al arrastrar cada deslizador.
+                    if (Environment.TickCount64 - lastCheck < 1000) continue;
+                }
             }
             long now = Environment.TickCount64;
             if (stop && pending == 0) break;
@@ -310,21 +338,10 @@ internal sealed class Program : IDisposable
                 if(cfg.Mode=="window") Send("VISIBILITY",lost?"0":"1");
                 else Send("WARN", lost ? "No se recibe imagen de la pantalla." : "Se ha recuperado la imagen.");
             }
-            self.Refresh();
-            Send("STATS", $"{self.PrivateMemorySize64 / 1048576}");
+            Send("STATS", $"{Platform.PrivateBytes() / 1048576}");
         }
     }
-    void ReleaseAudio()
-    {
-        for (int i = 0; i < audioInputs.Count; i++)
-        {
-            obs_set_output_source(i + 1, 0);
-            obs_source_release(audioInputs[i]);
-        }
-        audioInputs.Clear();
-    }
-
-    public void Dispose()
+    void ReleaseOutput()
     {
         if (output != 0)
         {
@@ -339,7 +356,15 @@ internal sealed class Program : IDisposable
             obs_output_release(output);
         }
         if (encoder != 0) obs_encoder_release(encoder);
-        if (audio != 0) obs_encoder_release(audio);
+        foreach (var track in audioTracks) obs_encoder_release(track.Encoder);
+        audioTracks.Clear();
+        disk = null;
+        signals = output = encoder = 0;
+    }
+
+    public void Dispose()
+    {
+        ReleaseOutput();
         capture.Dispose();
         ReleaseAudio();
         if (started) obs_shutdown();

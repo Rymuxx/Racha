@@ -3,17 +3,24 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using WpfMedia = System.Windows.Media;
 
 namespace Racha;
 
-// Media Foundation de Windows. El reproductor de Windows dibuja directamente en un HWND hijo.
-public sealed class Preview : HwndHost
+// WPF pinta las bandas negras. Media Foundation solo recibe la superficie que ocupa
+// la imagen, con origen (0, 0), incluso si cambia de monitor durante la reproducción.
+public sealed class Preview : System.Windows.Controls.Decorator
 {
+    private readonly VideoSurface surface;
+    private double pictureRatio = 16.0 / 9;
     private nint hwnd;
     private IMediaEngine? player;
+    private int[] audioStreams = [];
+    public int AudioCount => audioStreams.Length;
     private Callback? callback;
     private Uri? source;
-    private bool loaded, playing, muted, started;
+    private bool loaded, playing, muted, started, priming;
+    private readonly System.Windows.Threading.DispatcherTimer primeLimit = new() { Interval = TimeSpan.FromSeconds(2) };
     private double volume = 0.65;
     private TimeSpan requested;
     public event EventHandler? Opened;
@@ -21,6 +28,55 @@ public sealed class Preview : HwndHost
     public event EventHandler? Click;
     public event Action<string>? Failed;
     public Duration NaturalDuration { get; private set; } = Duration.Automatic;
+    public nint Handle => hwnd;
+
+    public Preview()
+    {
+        primeLimit.Tick += (_, _) =>
+        {
+            primeLimit.Stop();
+            if (!priming || player == null) return;
+            player.Pause();
+            FinishOpening();
+        };
+        ClipToBounds = true;
+        SnapsToDevicePixels = true;
+        UseLayoutRounding = true;
+        surface = new VideoSurface(this);
+        Child = surface;
+        IsVisibleChanged += (_, _) =>
+        {
+            if (!IsVisible) return;
+            InvalidateArrange();
+            if (hwnd != 0) InvalidateRect(hwnd, 0, true);
+        };
+        MouseLeftButtonDown += (_, e) =>
+        {
+            if (e.OriginalSource != this) return;
+            e.Handled = true;
+            Click?.Invoke(this, EventArgs.Empty);
+        };
+    }
+
+    protected override void OnRender(WpfMedia.DrawingContext context)
+    {
+        context.DrawRectangle(WpfMedia.Brushes.Black, null, new Rect(RenderSize));
+    }
+
+    protected override Size ArrangeOverride(Size available)
+    {
+        // El HWND se coloca con píxeles físicos enteros. Al redondear una sola vez
+        // se evita una banda adicional en escalas fraccionarias (125 %, 150 %, etc.).
+        var dpi = WpfMedia.VisualTreeHelper.GetDpi(this);
+        double width = Math.Round(available.Width * dpi.DpiScaleX);
+        double height = Math.Round(available.Height * dpi.DpiScaleY);
+        double w = Math.Min(width, Math.Round(height * pictureRatio));
+        double h = Math.Min(height, Math.Round(width / pictureRatio));
+        double x = Math.Floor((width - w) / 2);
+        double y = Math.Floor((height - h) / 2);
+        surface.Arrange(new Rect(x / dpi.DpiScaleX, y / dpi.DpiScaleY, w / dpi.DpiScaleX, h / dpi.DpiScaleY));
+        return available;
+    }
 
     public void Open(string path)
     {
@@ -38,7 +94,56 @@ public sealed class Preview : HwndHost
     public bool IsMuted
     {
         get => muted;
-        set { muted = value; player?.SetMuted(muted ? 1 : 0); }
+        set { muted = value; player?.SetMuted(muted || priming ? 1 : 0); }
+    }
+
+    // Los índices de Media Foundation incluyen el vídeo y cualquier otro flujo.
+    // Conservar solo los índices de audio, en su orden original en el archivo.
+    private static int[] ReadAudioStreams(IMediaEngine media)
+    {
+        Guid major = new("48eba18e-f8c9-4687-bf11-0a74c9f96a8f"); // MF_MT_MAJOR_TYPE
+        Guid audio = new("73647561-0000-0010-8000-00aa00389b71"); // MFMediaType_Audio
+        if (media.GetNumberOfStreams(out int count) < 0 || count is < 1 or > 128) return [];
+        var result = new System.Collections.Generic.List<int>();
+        for (int i = 0; i < count; i++)
+        {
+            if (media.GetStreamAttribute(i, in major, out var item) < 0) continue;
+            try
+            {
+                if (item.Kind == 72 && item.Pointer != 0 && Marshal.PtrToStructure<Guid>(item.Pointer) == audio)
+                    result.Add(i);
+            }
+            finally { PropVariantClear(ref item); }
+        }
+        return result.ToArray();
+    }
+
+    // La selección pertenece exclusivamente al reproductor. No altera el MP4 ni el recorte.
+    public bool SelectAudio(int index)
+    {
+        var media = player;
+        if (!loaded || priming || media == null || (uint)index >= (uint)audioStreams.Length) return false;
+        var previous = new int[audioStreams.Length];
+        bool unchanged = true;
+        for (int i = 0; i < audioStreams.Length; i++)
+        {
+            if (media.GetStreamSelection(audioStreams[i], out previous[i]) < 0) return false;
+            if ((previous[i] != 0) != (i == index)) unchanged = false;
+        }
+        if (unchanged) return true;
+        double resume = media.GetCurrentTime();
+        bool ok = true;
+        for (int i = 0; i < audioStreams.Length; i++)
+            if (i != index && previous[i] != 0 && media.SetStreamSelection(audioStreams[i], 0) < 0) ok = false;
+        if (ok && media.SetStreamSelection(audioStreams[index], 1) >= 0 && media.ApplyStreamSelections() >= 0)
+        {
+            if (resume > 0 && double.IsFinite(resume)) media.SetCurrentTime(resume);
+            return true;
+        }
+        for (int i = 0; i < audioStreams.Length; i++)
+            media.SetStreamSelection(audioStreams[i], previous[i]);
+        media.ApplyStreamSelections();
+        return false;
     }
 
     public TimeSpan Position
@@ -52,31 +157,33 @@ public sealed class Preview : HwndHost
         set
         {
             requested = value < TimeSpan.Zero ? TimeSpan.Zero : value;
-            if (loaded) Seek();
+            if (loaded && !priming) Seek();
         }
     }
 
     public void Play()
     {
         playing = true;
-        if (loaded) player?.Play();
+        if (loaded && !priming) player?.Play();
     }
 
     public void Pause()
     {
         playing = false;
-        if (loaded) player?.Pause();
+        if (loaded && !priming) player?.Pause();
     }
 
     public void Stop() { Pause(); Position = TimeSpan.Zero; }
 
     public void Close()
     {
+        primeLimit.Stop();
         callback = null;
+        audioStreams = [];
         source = null;
         requested = TimeSpan.Zero;
         NaturalDuration = Duration.Automatic;
-        playing = loaded = false;
+        priming = playing = loaded = false;
         var old = player;
         player = null;
         if (old != null)
@@ -120,7 +227,6 @@ public sealed class Preview : HwndHost
             player.SetMuted(muted ? 1 : 0);
             player.SetVolume(volume);
             Marshal.ThrowExceptionForHR(player.SetSource(source.LocalPath));
-
         }
         catch (Exception ex) { Fail(ex); }
         finally
@@ -149,17 +255,30 @@ public sealed class Preview : HwndHost
         {
             case 10:   // LOADEDMETADATA
             case 1000: // FORMATCHANGE
-                ResizeVideo();
+            case 1009: // FIRSTFRAMEREADY
+                UpdatePictureSize();
                 break;
             case 14 when !loaded: // CANPLAY
                 var seconds = player.GetDuration();
                 if (player.HasVideo() == 0) { Fail(new IOException("Windows no dispone de un decodificador para este vídeo.")); return; }
                 if (double.IsFinite(seconds) && seconds > 0) NaturalDuration = new Duration(TimeSpan.FromSeconds(seconds));
                 loaded = true;
-                ResizeVideo();
-                if (requested > TimeSpan.Zero) Seek();
-                if (playing) player.Play();
-                Opened?.Invoke(this, EventArgs.Empty);
+                audioStreams = ReadAudioStreams(player);
+                // Al cambiar de pista antes del primer fotograma, algunos decodificadores
+                // HEVC ignoran búsquedas en pausa. Inicializarlos en silencio una sola vez.
+                if (AudioCount > 1 && player.SetMuted(1) >= 0 && player.Play() >= 0)
+                {
+                    priming = true;
+                    primeLimit.Start();
+                }
+                else FinishOpening();
+                break;
+            case 13 when priming: // PLAYING
+                player.Pause();
+                break;
+            case 9 when priming: // PAUSE
+            case 19 when priming:
+                FinishOpening();
                 break;
             case 19: // ENDED
                 player.Pause();
@@ -169,54 +288,100 @@ public sealed class Preview : HwndHost
         }
     }
 
-    private void ResizeVideo()
+    private void FinishOpening()
     {
-        if (player == null || hwnd == 0 || !GetClientRect(hwnd, out RectI rect)) return;
-        int w = rect.Right, h = rect.Bottom;
-        if (w <= 1 || h <= 1) return;
-        if (player.GetVideoAspectRatio(out int x, out int y) == 0 && x > 0 && y > 0)
+        if (player == null) return;
+        primeLimit.Stop();
+        bool rewind = priming;
+        priming = false;
+        // Windows puede elegir la última pista AAC. Racha guarda la mezcla en la primera.
+        if (AudioCount > 1) SelectAudio(0);
+        UpdatePictureSize();
+        if (rewind || requested > TimeSpan.Zero) Seek();
+        player.SetMuted(muted ? 1 : 0);
+        if (playing) player.Play();
+        Opened?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void UpdatePictureSize()
+    {
+        if (player == null) return;
+        if (player.GetVideoAspectRatio(out int x, out int y) != 0 || x <= 0 || y <= 0)
         {
-            double ratio = (double)x / y;
-            if (w > h * ratio) { rect.Left = (int)((w - h * ratio) / 2); rect.Right -= rect.Left; }
-            else { rect.Top = (int)((h - w / ratio) / 2); rect.Bottom -= rect.Top; }
+            if (player.GetNativeVideoSize(out x, out y) != 0 || x <= 0 || y <= 0) return;
         }
+        double ratio = (double)x / y;
+        if (ratio != pictureRatio)
+        {
+            pictureRatio = ratio;
+            InvalidateArrange();
+        }
+        PaintVideo();
+    }
+
+    private bool PaintVideo()
+    {
+        if (player == null || hwnd == 0 || !GetClientRect(hwnd, out RectI rect) ||
+            rect.Right < 2 || rect.Bottom < 2) return false;
         uint color = 0xff000000;
-        player.UpdateVideoStream(0, in rect, in color);
+        return player.UpdateVideoStream(0, in rect, in color) >= 0;
     }
 
-    protected override HandleRef BuildWindowCore(HandleRef parent)
-    {
-        const int flags = 0x40000000 | 0x10000000 | 0x04000000 | 0x0100 | 4;
-        hwnd = CreateWindowExW(0, "STATIC", "", flags, 0, 0, 1, 1, parent.Handle, 0, 0, 0);
-        if (hwnd == 0) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
-        if (source != null) OpenSource();
-        return new HandleRef(this, hwnd);
-    }
+    private void ClickVideo() => Click?.Invoke(this, EventArgs.Empty);
 
-    protected override void DestroyWindowCore(HandleRef child)
+    private sealed class VideoSurface(Preview owner) : HwndHost
     {
-        Close();
-        DestroyWindow(child.Handle);
-        hwnd = 0;
-    }
-
-    protected override nint WndProc(nint window, int msg, nint wParam, nint lParam, ref bool handled)
-    {
-        if (msg == 5 && player != null) ResizeVideo();
-        if (msg == 0x0201)
+        protected override HandleRef BuildWindowCore(HandleRef parent)
         {
-            Click?.Invoke(this, EventArgs.Empty);
-            handled = true;
-            return 0;
+            const int flags = 0x40000000 | 0x10000000 | 0x04000000 | 0x0100 | 4;
+            owner.hwnd = CreateWindowExW(0, "STATIC", "", flags, 0, 0, 1, 1, parent.Handle, 0, 0, 0);
+            if (owner.hwnd == 0) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+            if (owner.source != null) owner.OpenSource();
+            return new HandleRef(this, owner.hwnd);
         }
-        if (msg == 15 && player != null && loaded)
+
+        protected override void DestroyWindowCore(HandleRef child)
         {
-            ValidateRect(window, 0);
-            ResizeVideo();
-            handled = true;
-            return 0;
+            owner.Close();
+            DestroyWindow(child.Handle);
+            owner.hwnd = 0;
         }
-        return base.WndProc(window, msg, wParam, lParam, ref handled);
+
+        protected override nint WndProc(nint window, int msg, nint wParam, nint lParam, ref bool handled)
+        {
+            switch (msg)
+            {
+                case 0x0005: // WM_SIZE
+                case 0x0018: // WM_SHOWWINDOW
+                    owner.PaintVideo();
+                    break;
+                case 0x02E3: // WM_DPICHANGED_AFTERPARENT
+                    owner.InvalidateArrange();
+                    InvalidateRect(window, 0, true);
+                    break;
+                case 0x0201: // WM_LBUTTONDOWN
+                    owner.ClickVideo();
+                    handled = true;
+                    return 0;
+                case 0x0014: // WM_ERASEBKGND
+                    if (wParam != 0 && GetClientRect(window, out RectI client))
+                        FillRect(wParam, in client, GetStockObject(4));
+                    handled = true;
+                    return 1;
+                case 0x000F: // WM_PAINT
+                    nint dc = BeginPaint(window, out var paint);
+                    if (dc == 0) break;
+                    try
+                    {
+                        if (!owner.loaded || !owner.PaintVideo())
+                            FillRect(dc, in paint.Area, GetStockObject(4));
+                    }
+                    finally { EndPaint(window, in paint); }
+                    handled = true;
+                    return 0;
+            }
+            return base.WndProc(window, msg, wParam, lParam, ref handled);
+        }
     }
 
     [ComVisible(true), ClassInterface(ClassInterfaceType.None)]
@@ -224,7 +389,7 @@ public sealed class Preview : HwndHost
     {
         public int EventNotify(int kind, nint first, int hresult)
         {
-            if (!owner.Dispatcher.HasShutdownStarted && kind is 5 or 10 or 14 or 19 or 1000)
+            if (!owner.Dispatcher.HasShutdownStarted && kind is 5 or 9 or 10 or 13 or 14 or 19 or 1000 or 1009)
                 owner.Dispatcher.BeginInvoke(new Action(() => owner.HandleEvent(this, kind, hresult)));
             return 0;
         }
@@ -234,6 +399,20 @@ public sealed class Preview : HwndHost
     public interface INotify { [PreserveSig] int EventNotify(int kind, nint first, int hresult); }
 
     [StructLayout(LayoutKind.Sequential)] private struct RectI { public int Left,Top,Right,Bottom; }
+    [StructLayout(LayoutKind.Explicit, Size = 24)]
+    private struct PropVariant
+    {
+        [FieldOffset(0)] public ushort Kind;
+        [FieldOffset(8)] public nint Pointer;
+    }
+    [StructLayout(LayoutKind.Sequential)] private struct PaintData
+    {
+        public nint Device;
+        public int Erase;
+        public RectI Area;
+        public int Restore, Incremental;
+        public uint Reserved0, Reserved1, Reserved2, Reserved3, Reserved4, Reserved5, Reserved6, Reserved7;
+    }
 
     [ComImport, Guid("2cd2d921-c447-44a7-a13c-4adabfc247e3"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IAttributes
@@ -283,8 +462,16 @@ public sealed class Preview : HwndHost
         void TransferVideoFrame(); void OnVideoStreamTick();
         void SetSourceFromByteStream(); void GetStatistics();
         [PreserveSig] int UpdateVideoStream(nint src, in RectI dest, in uint border);
+        void GetBalance(); void SetBalance(); void IsPlaybackRateSupported(); void FrameStep();
+        void GetResourceCharacteristics(); void GetPresentationAttribute();
+        [PreserveSig] int GetNumberOfStreams(out int count);
+        [PreserveSig] int GetStreamAttribute(int stream, in Guid attribute, out PropVariant item);
+        [PreserveSig] int GetStreamSelection(int stream, out int enabled);
+        [PreserveSig] int SetStreamSelection(int stream, int enabled);
+        [PreserveSig] int ApplyStreamSelections();
     }
 
+    [DllImport("ole32.dll")] private static extern int PropVariantClear(ref PropVariant item);
     [DllImport("mfplat.dll")] private static extern int MFStartup(int version, int flags);
     [DllImport("mfplat.dll")] private static extern int MFShutdown();
     [DllImport("mfplat.dll")] private static extern int MFCreateAttributes(out IAttributes attributes, uint count);
@@ -292,10 +479,9 @@ public sealed class Preview : HwndHost
     private static extern nint CreateWindowExW(int ex, string cls, string name, int style, int x, int y, int w, int h, nint parent, nint menu, nint instance, nint param);
     [DllImport("user32.dll")] private static extern bool DestroyWindow(nint hwnd);
     [DllImport("user32.dll")] private static extern bool InvalidateRect(nint hwnd, nint rect, bool erase);
-    [DllImport("user32.dll")] private static extern bool ValidateRect(nint hwnd, nint rect);
+    [DllImport("user32.dll")] private static extern nint BeginPaint(nint hwnd, out PaintData paint);
+    [DllImport("user32.dll")] private static extern bool EndPaint(nint hwnd, in PaintData paint);
+    [DllImport("user32.dll")] private static extern int FillRect(nint dc, in RectI rect, nint brush);
+    [DllImport("gdi32.dll")] private static extern nint GetStockObject(int index);
     [DllImport("user32.dll")] private static extern bool GetClientRect(nint hwnd, out RectI rect);
 }
-
-
-
-

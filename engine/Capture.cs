@@ -5,6 +5,7 @@ using static Obs;
 internal sealed class Capture : IDisposable
 {
     readonly Settings cfg;
+    const int Bgra = 5; // GS_BGRA
     readonly DrawCallback draw;
     readonly ManualResetEventSlim ready = new();
     readonly nint[] noise = new nint[6];
@@ -77,16 +78,11 @@ internal sealed class Capture : IDisposable
 
     bool DrawFrame(int width, int height)
     {
-        if (effect == 0)
-        {
-            effect = obs_get_base_effect(2);
-            image = gs_effect_get_param_by_name(effect, "image");
-        }
         if (cfg.Mode == "test")
         {
             Method = "Prueba";
             if (cfg.Target == "stress")
-                Paint(TestTexture(), width, height);
+                Paint(TestTexture(), width, height, width == 1280 && height == 720);
             else
             {
                 var color = new Vector4(.1f, .35f + .2f * MathF.Sin(frame++ * .03f), .45f, 1f);
@@ -132,6 +128,7 @@ internal sealed class Capture : IDisposable
                     dup = gs_duplicator_create(index);
             }
             if (dup == 0) OpenWinRt();
+            else Method = "DXGI";
             if (dup == 0 && wgc == 0) return false;
         }
         nint texture = 0;
@@ -146,7 +143,6 @@ internal sealed class Capture : IDisposable
             }
             texture = gs_duplicator_get_texture(dup);
             if (texture == 0) return false;
-            Method = "DXGI";
         }
         if (wgc != 0 && winrt_capture_active(wgc) == 0)
         {
@@ -163,11 +159,18 @@ internal sealed class Capture : IDisposable
             float sx = (float)width / w, sy = (float)height / h;
             if (!cfg.Stretch) sx = sy = Math.Min(sx, sy);
             gs_matrix_push();
-            gs_matrix_translate3f((width - w * sx) / 2f, (height - h * sy) / 2f, 0);
+            if (!cfg.Stretch) gs_matrix_translate3f((width - w * sx) / 2f, (height - h * sy) / 2f, 0);
             gs_matrix_scale3f(sx, sy, 1);
         }
-        if (texture != 0) Paint(texture, w, h);
-        else winrt_capture_render(wgc);
+        if (texture != 0) Paint(texture, w, h, !transformed);
+        else
+        {
+            // WGC mezcla con ONE, INVSRCALPHA sobre una textura que libobs
+            // acaba de borrar a cero. Somos la única capa, basta escribirla.
+            gs_enable_blending(0);
+            winrt_capture_render(wgc);
+            gs_enable_blending(1);
+        }
         if (transformed) gs_matrix_pop();
         return !hidden;
     }
@@ -179,8 +182,25 @@ internal sealed class Capture : IDisposable
                                    : winrt_capture_init_monitor(cfg.Cursor ? 1 : 0, target, 0);
     }
 
-    void Paint(nint texture, int width, int height)
+    void Paint(nint texture, int width, int height, bool nativeSize)
     {
+        // DXGI SDR a tamaño nativo ya entrega el formato y el espacio de color
+        // del destino. Copiar en GPU evita muestrear y sombrear cada píxel.
+        if (nativeSize && gs_texture_get_color_format(texture) == Bgra)
+        {
+            nint dst = gs_get_render_target();
+            if (dst != 0 && gs_texture_get_color_format(dst) == Bgra &&
+                gs_texture_get_width(dst) == width && gs_texture_get_height(dst) == height)
+            {
+                gs_copy_texture(dst, texture);
+                return;
+            }
+        }
+        if (effect == 0)
+        {
+            effect = obs_get_base_effect(2);
+            image = gs_effect_get_param_by_name(effect, "image");
+        }
         byte previous = gs_framebuffer_srgb_enabled();
         gs_enable_framebuffer_srgb(1);
         gs_enable_blending(0);
@@ -200,7 +220,7 @@ internal sealed class Capture : IDisposable
             fixed (byte* ptr = pattern)
             {
                 nint address = (nint)ptr;
-                noise[i] = gs_texture_create(1280, 720, 4, 1, ref address, 0);
+                noise[i] = gs_texture_create(1280, 720, Bgra, 1, ref address, 0);
             }
         }
         return noise[i];

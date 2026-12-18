@@ -37,12 +37,19 @@ internal static class Obs
     [DllImport(Lib)] internal static extern void obs_post_load_modules();
     [DllImport(Lib)] internal static extern nint obs_data_create_from_json([MarshalAs(UnmanagedType.LPUTF8Str)] string json);
     [DllImport(Lib)] internal static extern void obs_data_release(nint data);
-    [DllImport(Lib)] internal static extern nint obs_source_create(string id, string name, nint data, nint hotkeys);
+    [DllImport(Lib)] internal static extern nint obs_source_create(string id, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, nint data, nint hotkeys);
+    [DllImport(Lib)] internal static extern nint obs_source_create_private(string id, string name, nint data);
+    [DllImport(Lib)] internal static extern void obs_source_filter_add(nint source, nint filter);
+    [DllImport(Lib)] internal static extern uint obs_source_get_flags(nint source);
+    [DllImport(Lib)] internal static extern void obs_source_set_flags(nint source, uint flags);
+    [DllImport(Lib)] internal static extern void obs_source_set_volume(nint source, float multiplier);
+    [DllImport(Lib)] internal static extern void obs_source_set_muted(nint source, byte muted);
     [DllImport(Lib)] internal static extern void obs_source_release(nint source);
     [DllImport(Lib)] internal static extern void obs_set_output_source(int channel, nint source);
     [DllImport(Lib)] internal static extern void obs_source_set_audio_mixers(nint source, int mixers);
     [DllImport(Lib)] internal static extern nint obs_video_encoder_create(string id, string name, nint data, nint hotkeys);
-    [DllImport(Lib)] internal static extern nint obs_audio_encoder_create(string id, string name, nint data, nuint mixer, nint hotkeys);
+    [DllImport(Lib)] internal static extern nint obs_get_encoder_codec(string id);
+    [DllImport(Lib)] internal static extern nint obs_audio_encoder_create(string id, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, nint data, nuint mixer, nint hotkeys);
     [DllImport(Lib)] internal static extern void obs_encoder_release(nint encoder);
     [DllImport(Lib)] internal static extern void obs_encoder_set_video(nint encoder, nint video);
     [DllImport(Lib)] internal static extern void obs_encoder_set_audio(nint encoder, nint audio);
@@ -60,6 +67,8 @@ internal static class Obs
         public int Numerator, Denominator, Type;
         public byte Key;
         public long DtsUsec, SystemUsec;
+        public int Priority, DropPriority;
+        public nuint TrackIndex;
     }
     internal delegate void PacketCallback(nint output, in Encoded packet, nint timing, nint param);
     [DllImport(Lib)] internal static extern void obs_output_add_packet_callback(nint output, PacketCallback callback, nint param);
@@ -112,6 +121,9 @@ internal static class Obs
     [DllImport(Lib)] internal static extern int gs_duplicator_get_color_space(nint duplicator);
     [DllImport(Lib)] internal static extern int gs_texture_get_width(nint texture);
     [DllImport(Lib)] internal static extern int gs_texture_get_height(nint texture);
+    [DllImport(Lib)] internal static extern int gs_texture_get_color_format(nint texture);
+    [DllImport(Lib)] internal static extern nint gs_get_render_target();
+    [DllImport(Lib)] internal static extern void gs_copy_texture(nint destination, nint source);
     [DllImport(Lib)] internal static extern nint obs_get_base_effect(int effect);
     [DllImport(Lib)] internal static extern nint gs_effect_get_param_by_name(nint effect, string name);
     [DllImport(Lib)] internal static extern void gs_effect_set_texture_srgb(nint param, nint texture);
